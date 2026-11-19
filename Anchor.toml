@@ -1,0 +1,15 @@
+[toolchain]
+anchor_version = "1.2.0"
+
+[programs.localnet]
+floor_amm = "GUhcaRccPyjdXtXmRWWopvsERfTEweqSS1Sa1FsFLooR"
+floor_hook = "HVo1eRwj5SHtjkmHa4cVSV5KeL2BenN2d5qM2bqFLooR"
+
+[programs.devnet]
+floor_amm = "GUhcaRccPyjdXtXmRWWopvsERfTEweqSS1Sa1FsFLooR"
+floor_hook = "HVo1eRwj5SHtjkmHa4cVSV5KeL2BenN2d5qM2bqFLooR"
+
+[programs.mainnet]
+floor_amm = "GUhcaRccPyjdXtXmRWWopvsERfTEweqSS1Sa1FsFLooR"
+floor_hook = "HVo1eRwj5SHtjkmHa4cVSV5KeL2BenN2d5qM2bqFLooR"
+
