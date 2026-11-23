@@ -1,0 +1,21 @@
+[package]
+name = "floor_hook"
+version = "0.1.0"
+description = "The Token-2022 transfer hook of a v2 launch mint: keeps each holder's position equal to the balance (no shared writable account)"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "floor_hook"
+
+[features]
+default = []
+no-entrypoint = []
+
+[dependencies]
+anchor-lang = { version = "=1.2.0", default-features = false }
+floor-math = { path = "../../crates/floor-math" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(feature, values("custom-heap", "custom-panic"))'] }
