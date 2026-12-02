@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["crates/floor-math", "programs/floor_amm", "programs/floor_hook", "programs/upgrade_timelock"]
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
