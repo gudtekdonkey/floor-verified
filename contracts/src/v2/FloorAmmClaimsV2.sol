@@ -4,14 +4,12 @@ pragma solidity ^0.8.28;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IFloorAmm} from "../interfaces/IFloorAmm.sol";
-import {FloorStorage} from "../FloorStorage.sol";
 import {FloorRewards as Rw} from "../libraries/FloorRewards.sol";
 import {FloorBookStorage as S} from "./storage/FloorBookStorage.sol";
-import {FloorCreditV2 as Cr} from "./engines/FloorCreditV2.sol";
 import {FloorSlotV2 as Sl} from "./FloorSlotV2.sol";
-import {FloorSqrtV2 as Sq} from "./math/FloorSqrtV2.sol";
 import {FloorDealFeeV2 as Df} from "./math/FloorDealFeeV2.sol";
 import {FloorAmmDealEscrowV2} from "./FloorAmmDealEscrowV2.sol";
+import {FloorTeamBuyV2} from "./FloorTeamBuyV2.sol";
 import {FloorDealEscrowV3 as D3} from "./math/FloorDealEscrowV3.sol";
 
 
@@ -20,10 +18,6 @@ interface IFloorTokenTake {
 }
 
 
-interface IFloorBurnV2 {
-    function burn(uint256 amount) external;
-    function circulatingOf(uint256 launchId) external view returns (uint256 sCirc, uint256 sBelow, uint256 dead);
-}
 
 
 
@@ -33,9 +27,7 @@ interface IFloorBurnV2 {
 
 
 
-
-
-contract FloorAmmClaimsV2 is FloorAmmDealEscrowV2 {
+contract FloorAmmClaimsV2 is FloorAmmDealEscrowV2, FloorTeamBuyV2 {
     using SafeERC20 for IERC20;
 
     uint256 internal constant CLAIM_CREATOR = 1;
@@ -46,9 +38,6 @@ contract FloorAmmClaimsV2 is FloorAmmDealEscrowV2 {
     uint256 internal constant CLAIM_HOLDER = 512;
 
     uint256 internal constant CLAIM_KNOWN_V2 = (Rw.CLAIM_ALL & ~Rw.CLAIM_EXTRA) | CLAIM_TEAM_BUY | CLAIM_SHARE_BOUGHT | CLAIM_HOLDER;
-
-    uint256 internal constant TOKEN_SCALE = 1e12;
-    uint256 internal constant PLACES = 10;
 
     address public immutable nextModule;
 
@@ -184,107 +173,6 @@ contract FloorAmmClaimsV2 is FloorAmmDealEscrowV2 {
         _covers(L.token);
 
         emit IFloorAmm.TeamBuyClaimed(launchId, L.creator, 0, tokens);
-    }
-
-    function _v2(uint256 id) internal view returns (S.LaunchV2 storage L) {
-        L = S.layout().launches[id];
-        if (L.token == address(0)) revert IFloorAmm.UnknownLaunch();
-    }
-
-
-
-
-
-
-
-    event TokensBurnedV2(
-        uint256 indexed launchId,
-        address indexed wallet,
-        uint8 role,
-        uint8 place,
-        uint256 fromTeamBuy,
-        uint256 fromWallet,
-        uint256 balanceBefore,
-        uint256 owedAfter,
-        uint256[10] split,
-        uint256 supply,
-        uint256 sOut,
-        uint256 floorAfterX64,
-        uint256 fromShareBought
-    );
-
-    function burnTeamV2(uint256 launchId, uint8 place, uint256 amount) external nonReentrant {
-        if (amount == 0) revert IFloorAmm.NothingToDo();
-        if (amount % TOKEN_SCALE != 0 || place >= PLACES) revert IFloorAmm.BadArgument();
-        S.LaunchV2 storage L = _v2(launchId);
-        S.RewardsV2 storage R = S.layout().rewards[launchId];
-        address w = msg.sender;
-        if (_payee(L, R, place) != w) revert IFloorAmm.RoleNotHeld();
-
-        uint256[10] memory split = _split(launchId, L, R, address(0));
-        uint256 units = amount / TOKEN_SCALE;
-        uint256 tb = R.teamBuyPart[place];
-        uint256 sb = R.slotBoughtOwed[place];
-        if (units > tb + sb) revert IFloorAmm.BurnTooLarge();
-        uint256 balanceBefore = _teamHeld(L, R, w) * TOKEN_SCALE + IERC20(L.token).balanceOf(w);
-        uint256 fromTb = units < tb ? units : tb;
-        uint256 fromSb = units - fromTb;
-        R.teamBuyPart[place] = uint64(tb - fromTb);
-        if (fromSb != 0) {
-            R.slotBoughtOwed[place] = uint64(sb - fromSb);
-            R.slotBoughtTotal -= uint64(fromSb);
-        }
-        S.layout().held[L.token] -= amount;
-        IFloorBurnV2(L.token).burn(amount);
-        _covers(L.token);
-        _burned(launchId, L, w, place, fromTb, balanceBefore, (tb + sb - units), split, fromSb);
-    }
-
-
-
-    function _teamHeld(S.LaunchV2 storage L, S.RewardsV2 storage R, address w) internal view returns (uint256 t) {
-        for (uint256 i; i < PLACES; ++i) {
-            if (_payee(L, R, i) == w) t += uint256(R.teamBuyPart[i]) + R.slotBoughtOwed[i];
-        }
-        if (w == L.creator) t += R.teamBuyOwed;
-    }
-
-    function _burned(
-        uint256 id,
-        S.LaunchV2 storage L,
-        address w,
-        uint8 place,
-        uint256 fromTb,
-        uint256 before,
-        uint256 owedAfter,
-        uint256[10] memory split,
-        uint256 fromSb
-    ) internal {
-        uint8 role;
-        if (w == L.creator) {
-            role = 1;
-        } else {
-            S.RewardsV2 storage R = S.layout().rewards[id];
-            for (uint256 i = 1; i < PLACES; ++i) {
-                if (Sl.member(R, i) == w) role = 2;
-            }
-        }
-        (uint256 sOut,,) = IFloorBurnV2(address(this)).circulatingOf(id);
-        emit TokensBurnedV2(
-            id,
-            w,
-            role,
-            place,
-            fromTb * TOKEN_SCALE,
-            0,
-            before,
-            owedAfter * TOKEN_SCALE,
-            split,
-            uint256(L.supply) * TOKEN_SCALE,
-            sOut * TOKEN_SCALE,
-            Sq.priceX64(L.sqrtF),
-            fromSb * TOKEN_SCALE
-        );
     }
 
 
@@ -434,46 +322,5 @@ contract FloorAmmClaimsV2 is FloorAmmDealEscrowV2 {
         S.layout().held[L.token] -= chain;
         IERC20(L.token).safeTransfer(wallet, chain);
         _covers(L.token);
-    }
-
-
-
-    function _split(uint256 id, S.LaunchV2 storage L, S.RewardsV2 storage R, address wallet)
-        internal
-        returns (uint256[10] memory chain)
-    {
-        uint256 buy = R.teamBuyOwed;
-        if (buy == 0 || block.timestamp < L.creatorUnlockAt) return chain;
-        R.teamBuyOwed = 0;
-        uint32[10] memory w = R.slotWeightPpb;
-        uint256 sum;
-        for (uint256 i; i < PLACES; ++i) {
-            sum += w[i];
-        }
-        uint256[10] memory parts;
-        if (sum == 0) {
-            parts[0] = buy;
-        } else {
-            uint256 dust;
-            (parts, dust) = Rw.splitMembers(buy, w);
-            parts[0] += dust;
-        }
-        for (uint256 i; i < PLACES; ++i) {
-            R.teamBuyPart[i] += uint64(parts[i]);
-            chain[i] = parts[i] * TOKEN_SCALE;
-        }
-        uint256 paid0 = wallet != address(0) && _payee(L, R, 0) == wallet ? chain[0] : 0;
-        emit IFloorAmm.CreatorBuyUnlocked(id, L.creator, buy * TOKEN_SCALE, chain, paid0);
-    }
-
-
-    function _payee(S.LaunchV2 storage L, S.RewardsV2 storage R, uint256 i) internal view returns (address) {
-        return i == 0 ? L.creator : Sl.member(R, i);
-    }
-
-
-    function _covers(address x) internal view {
-        uint256 bal = x == NATIVE_QUOTE ? address(this).balance : IERC20(x).balanceOf(address(this));
-        if (bal < Cr.heldIn(x)) revert IFloorAmm.ClaimsShort();
     }
 }

@@ -2,14 +2,17 @@ use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::solana_program::program::invoke_signed;
 
-use crate::constants::{AUTHORITY_SEED, OPERATION_SEED, TIMELOCK_SEED};
+use crate::constants::{AUTHORITY_SEED, EXEC_SEQ_SEED, OPERATION_SEED, TIMELOCK_SEED, VERIFIED_SEED};
 use crate::errors::TimelockError;
 use crate::events::{DelayChanged, GuardianChanged, OperationExecuted, ProposerChanged};
-use crate::state::{check_buffer, check_delay, check_program, Action, CodePin, Operation, Timelock};
+use crate::state::{
+    check_buffer, check_delay, check_program, check_verified, Action, CodePin, ExecSeq, Operation, Timelock, Verification,
+};
 
 #[derive(Accounts)]
 pub struct Execute<'info> {
-    #[account(constraint = proposer.key() == timelock.proposer @ TimelockError::Unauthorized)]
+
+    #[account(mut, constraint = proposer.key() == timelock.proposer @ TimelockError::Unauthorized)]
     pub proposer: Signer<'info>,
     #[account(mut, seeds = [TIMELOCK_SEED], bump = timelock.bump)]
     pub timelock: Account<'info, Timelock>,
@@ -18,12 +21,19 @@ pub struct Execute<'info> {
     /// CHECK:
     #[account(mut)]
     pub payer: UncheckedAccount<'info>,
+
+    #[account(init_if_needed, payer = proposer, space = ExecSeq::LEN, seeds = [EXEC_SEQ_SEED], bump)]
+    pub exec_seq: Account<'info, ExecSeq>,
+    pub system_program: Program<'info, System>,
 }
 
 pub fn handler<'info>(ctx: Context<'info, Execute<'info>>) -> Result<()> {
     require!(Clock::get()?.unix_timestamp >= ctx.accounts.operation.ready_at, TimelockError::NotReady);
     let action = ctx.accounts.operation.action.clone();
     let pin = ctx.accounts.operation.pin;
+    let op_key = ctx.accounts.operation.key();
+    let seq = ctx.accounts.exec_seq.seq;
+    let mut verified: Option<&AccountInfo<'info>> = None;
     let t = &mut ctx.accounts.timelock;
     match action {
         Action::UpdateDelay { delay } => {
@@ -44,7 +54,10 @@ pub fn handler<'info>(ctx: Context<'info, Execute<'info>>) -> Result<()> {
             let rem = ctx.remaining_accounts;
 
             let extra = usize::from(matches!(pin, CodePin::Program { .. }));
-            require!(rem.len() == accounts.len() + 1 + extra, TimelockError::AccountMismatch);
+            let n = accounts.len() + 1 + extra;
+
+            let with_record = matches!(pin, CodePin::Buffer { .. }) && rem.len() == n + 1;
+            require!(rem.len() == n || with_record, TimelockError::AccountMismatch);
             for (m, info) in accounts.iter().zip(rem.iter()) {
                 require_keys_eq!(m.pubkey, *info.key, TimelockError::AccountMismatch);
             }
@@ -59,7 +72,20 @@ pub fn handler<'info>(ctx: Context<'info, Execute<'info>>) -> Result<()> {
                         .ok_or(TimelockError::PinAccountMissing)?;
                     let authority = Pubkey::create_program_address(&[AUTHORITY_SEED, &[t.authority_bump]], &crate::ID)
                         .map_err(|_| TimelockError::BadAction)?;
-                    check_buffer(info.owner, &info.try_borrow_data()?, &authority, &code_hash)?;
+                    if with_record {
+                        let rec_info = &rem[n];
+                        let rec = Account::<Verification>::try_from(rec_info)?;
+                        let want = Pubkey::create_program_address(
+                            &[VERIFIED_SEED, op_key.as_ref(), &[rec.bump]],
+                            &crate::ID,
+                        )
+                        .map_err(|_| TimelockError::AccountMismatch)?;
+                        require_keys_eq!(*rec_info.key, want, TimelockError::AccountMismatch);
+                        check_verified(&rec, &op_key, &buffer, &code_hash, seq, info.owner, &info.try_borrow_data()?, &authority)?;
+                        verified = Some(rec_info);
+                    } else {
+                        check_buffer(info.owner, &info.try_borrow_data()?, &authority, &code_hash)?;
+                    }
                 }
                 CodePin::Program { program_data, deploy_slot, code_hash } => {
                     let info = &rem[accounts.len() + 1];
@@ -80,6 +106,18 @@ pub fn handler<'info>(ctx: Context<'info, Execute<'info>>) -> Result<()> {
             invoke_signed(&ix, rem, &[&[AUTHORITY_SEED, &bump]])?;
         }
     }
-    emit!(OperationExecuted { operation: ctx.accounts.operation.key(), id: ctx.accounts.operation.id });
+
+    if let Some(rec_info) = verified {
+        let payer = ctx.accounts.payer.to_account_info();
+        let lamports = rec_info.lamports();
+        **payer.try_borrow_mut_lamports()? = payer.lamports().checked_add(lamports).ok_or(TimelockError::BadAction)?;
+        **rec_info.try_borrow_mut_lamports()? = 0;
+        rec_info.assign(&anchor_lang::system_program::ID);
+        rec_info.resize(0)?;
+    }
+    let es = &mut ctx.accounts.exec_seq;
+    es.bump = ctx.bumps.exec_seq;
+    es.seq = seq.checked_add(1).ok_or(TimelockError::BadAction)?;
+    emit!(OperationExecuted { operation: op_key, id: ctx.accounts.operation.id });
     Ok(())
 }

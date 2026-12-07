@@ -303,6 +303,7 @@ contract FloorBookEngine is IFloorBookEngine, IFloorBookEvents, FloorRoomHost {
             }
             rs.owedTotal[q] += toRefs;
             Cr.noteRefs(0, rr, og);
+            if (toRefs != 0) Cr.noteRefWallet(trader);
         }
         R.platformOwed = Cr.add(R.platformOwed, rest);
     }

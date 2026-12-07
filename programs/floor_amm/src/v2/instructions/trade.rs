@@ -352,8 +352,12 @@ pub fn book_fees(l: &mut LaunchV2, fees: &[u64; 5], refs: &TraderCtx, now: u64) 
     add(&mut l.holder_owed, fees[4])?;
     let c_og = creator_og(l, now);
     let og = (0..3).fold(0u8, |a, i| a | ((t_og[i] && refs.tiers[i]) as u8) << i | ((c_og[i] && l.creator_ref[i] != Pubkey::default()) as u8) << (i + 3));
-    Ok(RefsBooked { trader: [to64(to_trader[0])?, to64(to_trader[1])?, to64(to_trader[2])?], creator, og })
+    let trader = [to64(to_trader[0])?, to64(to_trader[1])?, to64(to_trader[2])?];
+    let wallet = if trader != [0; 3] { refs.wallet } else { Pubkey::default() };
+    Ok(RefsBooked { trader, creator, og, wallet })
 }
+
+
 
 
 
@@ -362,6 +366,7 @@ pub struct RefsBooked {
     pub trader: [u64; 3],
     pub creator: [u64; 3],
     pub og: u8,
+    pub wallet: Pubkey,
 }
 
 impl RefsBooked {
@@ -599,9 +604,11 @@ pub(crate) fn now_of(clock: &Clock) -> u64 {
 }
 
 
+
 pub(crate) fn ref_slices(launch: Pubkey, trader: Pubkey, b: &RefsBooked, ms_creator: [u64; 3]) -> Option<RefSlices> {
     let creator_parts = [0, 1, 2].map(|i| b.creator[i].saturating_add(ms_creator[i]));
-    (b.trader != [0; 3] || creator_parts != [0; 3]).then_some(RefSlices { launch, trader, trader_parts: b.trader, creator_parts, og: b.og })
+    let ref_wallet = if b.trader != [0; 3] { b.wallet } else { Pubkey::default() };
+    (b.trader != [0; 3] || creator_parts != [0; 3]).then_some(RefSlices { launch, trader, trader_parts: b.trader, creator_parts, og: b.og, ref_wallet })
 }
 
 
@@ -755,7 +762,7 @@ mod tests {
     }
 
     fn tiers(t: [bool; 3]) -> TraderCtx {
-        TraderCtx { tiers: t, og_until: [0; 3] }
+        TraderCtx { tiers: t, ..TraderCtx::default() }
     }
 
 
@@ -789,7 +796,7 @@ mod tests {
         let mut l = zeroed_launch();
         l.creator_ref = [Pubkey::new_unique(), Pubkey::new_unique(), Pubkey::new_unique()];
         l.creator_ref_og_until = [0, 500, 0];
-        let refs = TraderCtx { tiers: [true; 3], og_until: [500, 0, 500] };
+        let refs = TraderCtx { tiers: [true; 3], og_until: [500, 0, 500], ..TraderCtx::default() };
         let b = book_fees(&mut l, &[0, 10_000, 10_000, 0, 0], &refs, 499).unwrap();
         assert_eq!(b.trader, [4_000, 420, 300]);
         assert_eq!(b.creator, [800, 420, 60]);
@@ -803,9 +810,39 @@ mod tests {
         assert_eq!((b.trader, b.creator, b.og), ([2_400, 420, 180], [800, 140, 60], 0));
 
         let mut l3 = zeroed_launch();
-        let b = book_fees(&mut l3, &[0, 0, 10_000, 0, 0], &TraderCtx { tiers: [false; 3], og_until: [500; 3] }, 1).unwrap();
+        let b = book_fees(&mut l3, &[0, 0, 10_000, 0, 0], &TraderCtx { tiers: [false; 3], og_until: [500; 3], ..TraderCtx::default() }, 1).unwrap();
         assert_eq!((b.trader, b.og, l3.platform_owed), ([0; 3], 0, 10_000));
         assert!(ref_slices(Pubkey::default(), Pubkey::default(), &b, [0; 3]).is_none());
+    }
+
+
+
+    #[test]
+    fn ref_slices_name_the_wallet_whose_trader_referrers_were_paid() {
+        let (launch, signer, wallet) = (Pubkey::new_unique(), Pubkey::new_unique(), Pubkey::new_unique());
+        let refs = TraderCtx { tiers: [true, true, false], wallet, ..TraderCtx::default() };
+
+        let mut l = zeroed_launch();
+        let b = book_fees(&mut l, &[0, 0, 10_000, 0, 0], &refs, 1).unwrap();
+        assert_eq!((b.trader, b.wallet), ([2_400, 420, 0], wallet));
+        let e = ref_slices(launch, signer, &b, [0; 3]).expect("trader parts emit");
+        assert_eq!((e.trader, e.trader_parts, e.creator_parts, e.ref_wallet), (signer, [2_400, 420, 0], [0; 3], wallet));
+
+        let mut l = zeroed_launch();
+        l.creator_ref = [Pubkey::new_unique(), Pubkey::default(), Pubkey::default()];
+        let b = book_fees(&mut l, &[0, 10_000, 0, 0, 0], &refs, 1).unwrap();
+        assert_eq!((b.trader, b.creator, b.wallet), ([0; 3], [800, 0, 0], Pubkey::default()));
+        let e = ref_slices(launch, signer, &b, [0; 3]).expect("creator parts emit");
+        assert_eq!((e.trader_parts, e.creator_parts, e.ref_wallet), ([0; 3], [800, 0, 0], Pubkey::default()));
+        let e = ref_slices(launch, signer, &RefsBooked::default(), [5, 0, 0]).expect("a Team Milestone's creator part emits");
+        assert_eq!((e.creator_parts, e.ref_wallet), ([5, 0, 0], Pubkey::default()));
+
+
+        let mut l = zeroed_launch();
+        l.creator_ref = [Pubkey::new_unique(), Pubkey::default(), Pubkey::default()];
+        let cleared = TraderCtx { tiers: [false; 3], ..refs };
+        let b = book_fees(&mut l, &[0, 10_000, 10_000, 0, 0], &cleared, 1).unwrap();
+        assert_eq!(ref_slices(launch, signer, &b, [0; 3]).map(|e| (e.trader_parts, e.ref_wallet)), Some(([0; 3], Pubkey::default())));
     }
 
 

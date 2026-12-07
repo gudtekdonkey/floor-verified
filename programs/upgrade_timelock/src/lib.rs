@@ -24,6 +24,12 @@
 
 
 
+
+
+
+
+
+
 use anchor_lang::prelude::*;
 
 pub mod constants;
@@ -56,8 +62,15 @@ pub mod upgrade_timelock {
 
 
 
+
     pub fn execute<'info>(ctx: Context<'info, Execute<'info>>) -> Result<()> {
         instructions::execute::handler(ctx)
+    }
+
+
+
+    pub fn verify_buffer(ctx: Context<VerifyBuffer>) -> Result<()> {
+        instructions::verify_buffer::handler(ctx)
     }
 
 

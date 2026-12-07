@@ -114,6 +114,8 @@ contract FloorAmmOfficeV2 is FloorStorage, IFloorBookEvents {
         _slotOf(O, msg.sender);
         if (O.pendingController != msg.sender) revert IFloorAmm.OfficeNotController();
         (O.controller, O.pendingController) = (msg.sender, address(0));
+
+        (O.mergeWith, O.mergeController, O.mergeInto) = (bytes32(0), address(0), false);
         emit IFloorAmm.OfficeControllerSet(officeId, msg.sender);
     }
 
@@ -216,17 +218,83 @@ contract FloorAmmOfficeV2 is FloorStorage, IFloorBookEvents {
 
 
 
+
+
     function officeProposeMerge(bytes32 officeId, bytes32 other, address newController) external nonReentrant {
+        _propose(officeId, other, newController, false);
+    }
+
+
+
+    function officeProposeMergeInto(bytes32 officeId, bytes32 other, address newController) external nonReentrant {
+        _propose(officeId, other, newController, true);
+    }
+
+    function _propose(bytes32 officeId, bytes32 other, address newController, bool into) internal {
         Os.Office storage O = _controlled(officeId);
         if (other == officeId || other == bytes32(0) || newController == address(0)) revert IFloorAmm.OfficeMergeMismatch();
-        (O.mergeWith, O.mergeController) = (other, newController);
+        (O.mergeWith, O.mergeController, O.mergeInto) = (other, newController, into);
         emit IFloorAmm.OfficeMergeProposed(officeId, other, newController);
     }
 
     function officeCancelMerge(bytes32 officeId) external nonReentrant {
         Os.Office storage O = _controlled(officeId);
-        (O.mergeWith, O.mergeController) = (bytes32(0), address(0));
+        (O.mergeWith, O.mergeController, O.mergeInto) = (bytes32(0), address(0), false);
         emit IFloorAmm.OfficeMergeCancelled(officeId);
+    }
+
+
+
+
+
+
+    function officeMergeAbsentB(bytes32 officeId, bytes32 other) external nonReentrant {
+        Os.Layout storage l = Os.layout();
+        Os.Office storage A = _controlled(officeId);
+        address nc = _proposal(A, other, false);
+        if (l.used[other]) revert IFloorAmm.OfficeExists();
+        uint256 cap = A.cap;
+        (uint8 e,) = M.checkMerge(A.members.length, cap, cap, cap, A.nPositions, 0);
+        _err(e);
+        l.used[other] = true;
+        Os.Office storage B = l.offices[other];
+        (B.opened, B.quote, B.cap, B.merging, B.mergeRole) = (true, A.quote, uint16(cap), officeId, 2);
+        (A.merging, A.mergeRole, A.mergeLeft, A.mergeUnitsTo) = (other, 3, uint16(cap), A.unitsTotal);
+        emit IFloorAmm.OfficeMergeStarted(officeId, other, nc, 0, 0, 0, uint16(cap));
+    }
+
+
+
+
+
+    function officeMergeAbsentA(bytes32 officeId, bytes32 other) external nonReentrant {
+        Os.Layout storage l = Os.layout();
+        Os.Office storage B = _controlled(officeId);
+        address nc = _proposal(B, other, true);
+        if (l.used[other]) revert IFloorAmm.OfficeExists();
+        uint256 cap = B.cap;
+        (uint8 e,) = M.checkMerge(cap, cap, B.members.length, cap, 0, B.nPositions);
+        _err(e);
+        l.used[other] = true;
+        Os.Office storage A = l.offices[other];
+        (A.controller, A.opened, A.mergeable, A.cap, A.quote) = (nc, true, true, uint16(cap), B.quote);
+        (A.mergeWith, A.mergeController) = (officeId, nc);
+        A.members.push(Os.Member({wallet: nc, shareBps: 0, units: 0}));
+        A.slot[nc] = 1;
+        emit IFloorAmm.OfficeOpened(other, nc, B.quote);
+        uint256 uB = B.unitsTotal;
+        _mergePositions(A, B);
+        (A.cash, B.cash) = (B.cash, 0);
+        A.mergeUnitsFrom = uint128(uB);
+        (A.merging, A.mergeRole, B.merging, B.mergeRole, B.pendingController) = (officeId, 4, other, 2, address(0));
+        emit IFloorAmm.OfficeMergeStarted(other, officeId, nc, uB, 0, 0, uint16(B.members.length));
+    }
+
+
+    function _proposal(Os.Office storage O, bytes32 other, bool into) internal view returns (address nc) {
+
+        if (other == bytes32(0) || O.mergeWith != other || O.mergeInto != into) revert IFloorAmm.OfficeMergeMismatch();
+        nc = O.mergeController;
     }
 
 
@@ -236,7 +304,9 @@ contract FloorAmmOfficeV2 is FloorStorage, IFloorBookEvents {
         Os.Office storage B = _controlled(officeId);
         Os.Office storage A = Os.layout().offices[other];
         if (A.merging != bytes32(0)) revert IFloorAmm.OfficeMergeLocked();
-        if (!A.opened || A.mergeWith != officeId || A.mergeController != newController) revert IFloorAmm.OfficeMergeMismatch();
+        if (!A.opened || A.mergeWith != officeId || A.mergeController != newController || A.mergeInto) {
+            revert IFloorAmm.OfficeMergeMismatch();
+        }
         (uint8 e,) = M.checkMerge(A.members.length, A.cap, B.members.length, B.cap, A.nPositions, B.nPositions);
         _err(e);
         if (A.quote != B.quote) revert IFloorAmm.OfficeWrongQuote();
@@ -244,12 +314,13 @@ contract FloorAmmOfficeV2 is FloorStorage, IFloorBookEvents {
         uint256 vA = _value(A);
         uint256 vB = _value(B);
         uint256 uB = B.unitsTotal;
+        _err(M.checkMergeValue(uB, vB, A.unitsTotal, vA));
         _mergePositions(A, B);
         uint256 c = uint256(A.cash) + B.cash;
         if (c > type(uint128).max) revert IFloorAmm.OfficeOverflow();
         (A.cash, B.cash) = (uint128(c), 0);
         (A.mergeUnitsFrom, A.mergeValueFrom, A.mergeUnitsTo, A.mergeValueTo) = (uint128(uB), uint128(vB), A.unitsTotal, uint128(vA));
-        (A.merging, A.mergeRole, B.merging, B.mergeRole) = (officeId, 1, other, 2);
+        (A.merging, A.mergeRole, B.merging, B.mergeRole, B.pendingController) = (officeId, 1, other, 2, address(0));
         emit IFloorAmm.OfficeMergeStarted(other, officeId, newController, uB, vB, vA, uint16(B.members.length));
     }
 
@@ -259,23 +330,36 @@ contract FloorAmmOfficeV2 is FloorStorage, IFloorBookEvents {
     function officeMergeStep(bytes32 officeId) external nonReentrant {
         Os.Layout storage l = Os.layout();
         Os.Office storage A = l.offices[officeId];
-        if (A.mergeRole != 1) revert IFloorAmm.OfficeNoMerge();
+        uint8 role = A.mergeRole;
+        if (role != 1 && role != 3 && role != 4) revert IFloorAmm.OfficeNoMerge();
         bytes32 bId = A.merging;
         Os.Office storage B = l.offices[bId];
-        uint256 left = B.members.length;
+        uint256 left = role == 3 ? A.mergeLeft : B.members.length;
         (uint8 e, uint256 moved, uint256 shareFrom, uint256 leftAfter, bool last) = M.mergeStep(B.cap, left);
         _err(e);
-        for (uint256 i = shareFrom; i < shareFrom + moved; ++i) {
-            Os.Member storage a = A.members[i];
-            if (a.shareBps != 0) a.shareBps = 0;
+        if (role != 4) {
+            for (uint256 i = shareFrom; i < shareFrom + moved; ++i) {
+                Os.Member storage a = A.members[i];
+                if (a.shareBps != 0) a.shareBps = 0;
+            }
         }
-        uint256 sum = _movePage(A, B, left, leftAfter);
+        uint256 sum;
+        if (role == 3) A.mergeLeft = uint16(leftAfter);
+        else sum = _movePage(A, B, left, leftAfter);
         uint256 total = uint256(A.mergeUnitsMoved) + sum;
         if (total > type(uint128).max) revert IFloorAmm.OfficeOverflow();
         emit IFloorAmm.OfficeMergeStep(officeId, bId, uint16(moved), uint16(leftAfter), sum);
         if (!last) {
             A.mergeUnitsMoved = uint128(total);
             return;
+        }
+        if (role == 3) {
+            address nc = A.mergeController;
+            if (A.slot[nc] == 0) {
+                A.members.push(Os.Member({wallet: nc, shareBps: 0, units: 0}));
+                A.slot[nc] = A.members.length;
+                emit IFloorAmm.OfficeMemberAdded(officeId, nc);
+            }
         }
         _finish(officeId, bId, A, B, total);
     }
@@ -313,9 +397,10 @@ contract FloorAmmOfficeV2 is FloorStorage, IFloorBookEvents {
         address nc = A.mergeController;
         emit IFloorAmm.OfficeMerged(aId, bId, nc, A.mergeUnitsFrom, total, A.mergeValueFrom, A.mergeValueTo);
         (A.unitsTotal, A.shareSum, A.cap, A.mergeable, A.merged, A.mergedFrom) = (uint128(u), 0, A.cap + B.cap, true, true, bId);
-        (A.controller, A.pendingController, A.mergeWith, A.mergeController) = (nc, address(0), bytes32(0), address(0));
-        (A.merging, A.mergeRole, A.mergeUnitsFrom, A.mergeValueFrom, A.mergeUnitsTo, A.mergeValueTo, A.mergeUnitsMoved) =
-            (bytes32(0), 0, 0, 0, 0, 0, 0);
+        (A.controller, A.pendingController, A.mergeWith, A.mergeController, A.mergeInto) =
+            (nc, address(0), bytes32(0), address(0), false);
+        (A.mergeLeft, A.merging, A.mergeRole, A.mergeUnitsFrom, A.mergeValueFrom, A.mergeUnitsTo, A.mergeValueTo, A.mergeUnitsMoved) =
+            (0, bytes32(0), 0, 0, 0, 0, 0, 0);
         _close(B, aId);
     }
 
@@ -348,6 +433,7 @@ contract FloorAmmOfficeV2 is FloorStorage, IFloorBookEvents {
         (B.controller, B.opened, B.mergeable, B.merged, B.cap, B.shareSum) = (address(0), false, false, false, 0, 0);
         (B.pendingController, B.quote, B.unitsTotal) = (address(0), address(0), 0);
         (B.mergeWith, B.mergeController, B.mergedFrom, B.merging, B.mergeRole) = (bytes32(0), address(0), aId, bytes32(0), 0);
+        (B.mergeInto, B.mergeLeft) = (false, 0);
     }
 
 
@@ -434,7 +520,9 @@ contract FloorAmmOfficeV2 is FloorStorage, IFloorBookEvents {
         O.members.pop();
         delete O.slot[mem.wallet];
         if (O.pendingController == mem.wallet) O.pendingController = address(0);
-        if (last == 0) (O.controller, O.mergeWith, O.mergeController) = (address(0), bytes32(0), address(0));
+        if (last == 0) {
+            (O.controller, O.mergeWith, O.mergeController, O.mergeInto) = (address(0), bytes32(0), address(0), false);
+        }
     }
 
 
@@ -542,6 +630,8 @@ contract FloorAmmOfficeV2 is FloorStorage, IFloorBookEvents {
     }
 
 
+
+
     function _emitSell(uint256 id, IFloorBookEngine.SellOut memory r, IFloorBookEngine.SellEv memory e) internal {
         uint256[4] memory noMs;
         emit Trade(
@@ -573,6 +663,7 @@ contract FloorAmmOfficeV2 is FloorStorage, IFloorBookEvents {
             e.bidMoney,
             noMs
         );
+        Cr.emitRefs(id, address(this));
     }
 
     function _hop(address m, bytes memory data) internal returns (bytes memory ret) {

@@ -103,4 +103,10 @@ library FloorBookMath {
     function priceX64(uint256 sqrtP) internal pure returns (uint256) {
         return (sqrtP * sqrtP) >> 80;
     }
+
+
+
+    function priceE36(uint256 sqrtP) internal pure returns (uint256) {
+        return Math.mulDiv(sqrtP * sqrtP, 1e42, 1 << 144);
+    }
 }

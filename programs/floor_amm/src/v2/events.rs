@@ -49,6 +49,9 @@ pub struct TradeV2 {
 
 
 
+
+
+
 #[event]
 pub struct RefSlices {
     pub launch: Pubkey,
@@ -56,6 +59,7 @@ pub struct RefSlices {
     pub trader_parts: [u64; 3],
     pub creator_parts: [u64; 3],
     pub og: u8,
+    pub ref_wallet: Pubkey,
 }
 
 

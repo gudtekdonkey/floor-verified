@@ -26,4 +26,9 @@ pub enum TimelockError {
     PinAccountMissing,
     #[msg("the instruction moves code the timelock cannot pin (loader v4, Migrate, an unknown loader)")]
     CodeNotPinnable,
+
+    #[msg("verify_buffer: the operation pins no buffer")]
+    NotBufferPin,
+    #[msg("an operation executed (or the buffer's length changed) since the buffer was verified: verify it again")]
+    StaleVerification,
 }

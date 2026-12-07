@@ -11,6 +11,8 @@ import {FloorAmmRegistryV2} from "../src/v2/FloorAmmRegistryV2.sol";
 import {FloorAmmClaimsV2} from "../src/v2/FloorAmmClaimsV2.sol";
 import {FloorAmmViewsV2} from "../src/v2/FloorAmmViewsV2.sol";
 import {FloorAmmGovV2} from "../src/v2/FloorAmmGovV2.sol";
+import {FloorAmmOfficeV2} from "../src/v2/FloorAmmOfficeV2.sol";
+import {FloorAmmAgencyV2} from "../src/v2/FloorAmmAgencyV2.sol";
 import {FloorBookEngine} from "../src/v2/engines/FloorBookEngine.sol";
 import {FloorBuyEngine} from "../src/v2/engines/FloorBuyEngine.sol";
 import {FloorSellEngine} from "../src/v2/engines/FloorSellEngine.sol";
@@ -56,6 +58,8 @@ abstract contract DeployCore {
 
 
 
+
+
     bytes32 internal constant SALT_TIMELOCK = 0xee0c9e584b5779dc098b619b88b51c4be16464d5d24161e881d609948c30b721;
     bytes32 internal constant SALT_GOV_TIMELOCK = 0xf27888549626311dfc4c4996c4614afcf0ae42652044ddbef48e4dfffe9db1ef;
     bytes32 internal constant SALT_TOKEN_IMPL = 0xd365ac841de0a3fc4b5b34ff0a11a94e79c1006b21624ad0706c9982ca5b7028;
@@ -76,7 +80,20 @@ abstract contract DeployCore {
 
 
 
+
+    bytes32 internal constant SALT_OFFICE = 0x4259a3159adf6147dfeed2a8f7344f09ae6005f94766651a32303c9b11970b00;
+
+
+
+
     bytes32 internal constant SALT_AMM_PROXY = 0xd64816249a894c27d30998149221983ee31955070bc6d7067ab809c30e87e9b9;
+
+
+
+
+
+
+    bytes32 internal constant SALT_AGENCY = 0xdc2a1812ab6a8c584430c79dd5756d7b8af24933186231e1ae431f0d72e28e81;
 
 
     struct Salts {
@@ -94,6 +111,10 @@ abstract contract DeployCore {
         address tokenImpl;
         address gov;
         address views;
+
+        address office;
+
+        address agency;
         address claims;
         address registry;
 
@@ -172,8 +193,10 @@ abstract contract DeployCore {
         if (FLOOR_CREATE2_FACTORY.code.length == 0) revert NoCreate2Factory();
         address[12] memory a;
         for (uint256 i; i < 12; ++i) {
+            _deployHopBefore(i, a);
             a[i] = _create2Once(s.core[i], _coreInitCode(i, deployer, a));
         }
+        (d.office, d.agency) = (_officeAddress(a), _agencyAddress(a));
         (d.timelock, d.governanceTimelock, d.tokenImpl, d.gov, d.views, d.claims) = (a[0], a[1], a[2], a[3], a[4], a[5]);
         (d.registry, d.buyEngine, d.sellEngine, d.book, d.create, d.ammImpl) = (a[6], a[7], a[8], a[9], a[10], a[11]);
 
@@ -204,8 +227,8 @@ abstract contract DeployCore {
         }
         if (i == 2) return type(FloorTokenIndexedV2).creationCode;
         if (i == 3) return type(FloorAmmGovV2).creationCode;
-        if (i == 4) return abi.encodePacked(type(FloorAmmViewsV2).creationCode, abi.encode(a[3]));
-        if (i == 5) return abi.encodePacked(type(FloorAmmClaimsV2).creationCode, abi.encode(a[4]));
+        if (i == 4) return _viewsInitCode(_officeAddress(a));
+        if (i == 5) return abi.encodePacked(type(FloorAmmClaimsV2).creationCode, abi.encode(_agencyAddress(a)));
         if (i == 6) return abi.encodePacked(type(FloorAmmRegistryV2).creationCode, abi.encode(a[5]));
         if (i == 7) return type(FloorBuyEngine).creationCode;
         if (i == 8) return type(FloorSellEngine).creationCode;
@@ -222,11 +245,59 @@ abstract contract DeployCore {
     }
 
 
+    function _agencyInitCode(address views) internal pure returns (bytes memory) {
+        return abi.encodePacked(type(FloorAmmAgencyV2).creationCode, abi.encode(views));
+    }
+
+
+    function _viewsInitCode(address office) internal pure returns (bytes memory) {
+        return abi.encodePacked(type(FloorAmmViewsV2).creationCode, abi.encode(office));
+    }
+
+
+    function _officeAddress(address[12] memory a) internal pure returns (address) {
+        return _predictOffice(a[3]);
+    }
+
+
+    function _agencyAddress(address[12] memory a) internal pure returns (address) {
+        return _create2Address(SALT_AGENCY, keccak256(_agencyInitCode(a[4])));
+    }
+
+
+
+
+    function _deployHopBefore(uint256 i, address[12] memory a) internal returns (address) {
+        if (i == 4) return _create2Once(SALT_OFFICE, _officeInitCode(a[3]));
+        if (i == 5) return _create2Once(SALT_AGENCY, _agencyInitCode(a[4]));
+        return address(0);
+    }
+
+
+
+    function _unminedHopSalt() internal pure returns (string memory) {
+        if (SALT_OFFICE == keccak256("floor-amm.v2.office-module")) return "office-module";
+        if (SALT_AGENCY == keccak256("floor-amm.v2.agency-module")) return "agency-module";
+        return "";
+    }
+
+
 
     function _predictCore(address deployer, bytes32[12] memory core) internal pure returns (address[12] memory a) {
         for (uint256 i; i < 12; ++i) {
             a[i] = _create2Address(core[i], keccak256(_coreInitCode(i, deployer, a)));
         }
+    }
+
+
+
+    function _officeInitCode(address gov) internal pure returns (bytes memory) {
+        return abi.encodePacked(type(FloorAmmOfficeV2).creationCode, abi.encode(gov));
+    }
+
+
+    function _predictOffice(address gov) internal pure returns (address) {
+        return _create2Address(SALT_OFFICE, keccak256(_officeInitCode(gov)));
     }
 
 

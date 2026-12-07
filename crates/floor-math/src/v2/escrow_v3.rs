@@ -128,6 +128,14 @@ pub const fn proof_initial(needs_proof: bool) -> u8 {
 }
 
 
+
+
+
+pub const fn releases_at_lock(kind: u8, needs_proof: bool) -> bool {
+    kind == STEP_UPFRONT && !needs_proof
+}
+
+
 pub fn proof_view(state: u8, ends: i64, now: i64) -> ProofView {
     match state {
         PROOF_NONE => ProofView::None,
@@ -330,6 +338,20 @@ mod tests {
             let v3 = check_release_v3(STEP_MCAP, released, armed, PROOF_NONE, 0, now, 9_999, m, 1_000, amount, DEAL_ESCROW_FEE_BPS, 0, [false; 3]);
             assert_eq!(v2.map_err(DealError::from), v3.map(|r| (r.fee, r.kol)));
         }
+    }
+
+    #[test]
+    fn only_an_up_front_step_without_proof_releases_at_the_lock() {
+        assert!(releases_at_lock(STEP_UPFRONT, false));
+        assert!(!releases_at_lock(STEP_UPFRONT, true));
+        for k in [STEP_MCAP, STEP_VOLUME, 3, 255] {
+            assert!(!releases_at_lock(k, false) && !releases_at_lock(k, true));
+        }
+
+        let r = check_release_v3(STEP_UPFRONT, false, 0, proof_initial(false), 0, 100, 100 + 86_400, 0, 0, 50_000_000, DEAL_ESCROW_FEE_BPS, 2_000, [true; 3]);
+        let r = r.expect("released at the lock");
+        assert_eq!(r.fee + r.agency + r.kol, 50_000_000);
+        assert_eq!((r.fee, r.agency), (5_000_000, 9_000_000));
     }
 
     #[test]

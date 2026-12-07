@@ -59,3 +59,13 @@ pub struct CodePinned {
     pub id: [u8; 32],
     pub pin: CodePin,
 }
+
+
+
+#[event]
+pub struct BufferVerified {
+    pub operation: Pubkey,
+    pub buffer: Pubkey,
+    pub code_hash: [u8; 32],
+    pub seq: u64,
+}

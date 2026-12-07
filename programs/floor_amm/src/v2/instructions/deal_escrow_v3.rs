@@ -55,26 +55,26 @@ pub(crate) fn map3(e: DealError) -> Error {
 
 
 
-fn ref_volume_read(ai: &AccountInfo, launch: &Pubkey, referrer: &Pubkey) -> Result<u128> {
-    require!(*ai.owner == crate::ID, FloorError::BadAccount);
-    let d = ai.try_borrow_data()?;
+pub(crate) fn ref_volume_read(acc: &AccountInfo, launch: &Pubkey, referrer: &Pubkey) -> Result<u128> {
+    require!(*acc.owner == crate::ID, FloorError::BadAccount);
+    let d = acc.try_borrow_data()?;
     require!(d.len() == 8 + REF_VOLUME_SIZE && d[..8] == *RefVolume::DISCRIMINATOR, FloorError::BadAccount);
     let r: &RefVolume = bytemuck::from_bytes(&d[8..8 + REF_VOLUME_SIZE]);
     require!(r.launch == *launch && r.referrer == *referrer, FloorError::BadAccount);
     let key = Pubkey::create_program_address(&[REF_VOLUME_SEED, launch.as_ref(), referrer.as_ref(), &[r.bump]], &crate::ID).map_err(|_| error!(FloorError::BadAccount))?;
-    require_keys_eq!(*ai.key, key, FloorError::BadAccount);
+    require_keys_eq!(*acc.key, key, FloorError::BadAccount);
     Ok(r.volume)
 }
 
 
-fn ref_volume_open<'info>(ai: &AccountInfo<'info>, payer: &AccountInfo<'info>, system: &AccountInfo<'info>, launch: &Pubkey, referrer: &Pubkey) -> Result<bool> {
+fn ref_volume_open<'info>(acc: &AccountInfo<'info>, payer: &AccountInfo<'info>, system: &AccountInfo<'info>, launch: &Pubkey, referrer: &Pubkey) -> Result<bool> {
     let (key, bump) = Pubkey::find_program_address(&[REF_VOLUME_SEED, launch.as_ref(), referrer.as_ref()], &crate::ID);
-    require_keys_eq!(*ai.key, key, FloorError::BadAccount);
-    if *ai.owner == crate::ID {
+    require_keys_eq!(*acc.key, key, FloorError::BadAccount);
+    if *acc.owner == crate::ID {
         return Ok(false);
     }
-    create_owned(payer, ai, system, 8 + REF_VOLUME_SIZE, &crate::ID, &[REF_VOLUME_SEED, launch.as_ref(), referrer.as_ref(), &[bump]])?;
-    let mut d = ai.try_borrow_mut_data()?;
+    create_owned(payer, acc, system, 8 + REF_VOLUME_SIZE, &crate::ID, &[REF_VOLUME_SEED, launch.as_ref(), referrer.as_ref(), &[bump]])?;
+    let mut d = acc.try_borrow_mut_data()?;
     d[..8].copy_from_slice(RefVolume::DISCRIMINATOR);
     let r: &mut RefVolume = bytemuck::from_bytes_mut(&mut d[8..8 + REF_VOLUME_SIZE]);
     r.launch = *launch;
@@ -91,38 +91,38 @@ pub(crate) fn ref_volume_book_key(launch: &Pubkey) -> (Pubkey, u8) {
 }
 
 
-fn book_ok(ai: &AccountInfo, d: &[u8], launch: &Pubkey) -> bool {
-    if *ai.owner != crate::ID || d.len() != 8 + REF_VOLUME_BOOK_SIZE || d[..8] != *RefVolumeBook::DISCRIMINATOR {
+pub(crate) fn book_ok(acc: &AccountInfo, d: &[u8], launch: &Pubkey) -> bool {
+    if *acc.owner != crate::ID || d.len() != 8 + REF_VOLUME_BOOK_SIZE || d[..8] != *RefVolumeBook::DISCRIMINATOR {
         return false;
     }
     let b: &RefVolumeBook = bytemuck::from_bytes(&d[8..8 + REF_VOLUME_BOOK_SIZE]);
-    b.launch == *launch && Pubkey::create_program_address(&[REF_VOLUME_BOOK_SEED, launch.as_ref(), &[b.bump]], &crate::ID).ok() == Some(*ai.key)
+    b.launch == *launch && Pubkey::create_program_address(&[REF_VOLUME_BOOK_SEED, launch.as_ref(), &[b.bump]], &crate::ID).ok() == Some(*acc.key)
 }
 
 
 
-fn book_read(ai: &AccountInfo, launch: &Pubkey, referrer: &Pubkey) -> Result<u128> {
-    let d = ai.try_borrow_data()?;
-    require!(book_ok(ai, &d, launch), FloorError::BadAccount);
+pub(crate) fn book_read(acc: &AccountInfo, launch: &Pubkey, referrer: &Pubkey) -> Result<u128> {
+    let d = acc.try_borrow_data()?;
+    require!(book_ok(acc, &d, launch), FloorError::BadAccount);
     let b: &RefVolumeBook = bytemuck::from_bytes(&d[8..8 + REF_VOLUME_BOOK_SIZE]);
     b.entries[..b.len as usize].iter().find(|e| e.referrer == *referrer).map(|e| e.volume).ok_or_else(|| error!(FloorError::BadAccount))
 }
 
 
 
-fn book_register<'info>(ai: &AccountInfo<'info>, payer: &AccountInfo<'info>, system: &AccountInfo<'info>, launch: &Pubkey, referrer: &Pubkey) -> Result<u128> {
+pub(crate) fn book_register<'info>(acc: &AccountInfo<'info>, payer: &AccountInfo<'info>, system: &AccountInfo<'info>, launch: &Pubkey, referrer: &Pubkey) -> Result<u128> {
     let (key, bump) = ref_volume_book_key(launch);
-    require_keys_eq!(*ai.key, key, FloorError::BadAccount);
-    if *ai.owner != crate::ID {
-        create_owned(payer, ai, system, 8 + REF_VOLUME_BOOK_SIZE, &crate::ID, &[REF_VOLUME_BOOK_SEED, launch.as_ref(), &[bump]])?;
-        let mut d = ai.try_borrow_mut_data()?;
+    require_keys_eq!(*acc.key, key, FloorError::BadAccount);
+    if *acc.owner != crate::ID {
+        create_owned(payer, acc, system, 8 + REF_VOLUME_BOOK_SIZE, &crate::ID, &[REF_VOLUME_BOOK_SEED, launch.as_ref(), &[bump]])?;
+        let mut d = acc.try_borrow_mut_data()?;
         d[..8].copy_from_slice(RefVolumeBook::DISCRIMINATOR);
         let b: &mut RefVolumeBook = bytemuck::from_bytes_mut(&mut d[8..8 + REF_VOLUME_BOOK_SIZE]);
         b.launch = *launch;
         b.bump = bump;
     }
-    let mut d = ai.try_borrow_mut_data()?;
-    require!(book_ok(ai, &d, launch), FloorError::BadAccount);
+    let mut d = acc.try_borrow_mut_data()?;
+    require!(book_ok(acc, &d, launch), FloorError::BadAccount);
     let b: &mut RefVolumeBook = bytemuck::from_bytes_mut(&mut d[8..8 + REF_VOLUME_BOOK_SIZE]);
     let n = b.len as usize;
     if let Some(e) = b.entries[..n].iter().find(|e| e.referrer == *referrer) {
@@ -137,12 +137,12 @@ fn book_register<'info>(ai: &AccountInfo<'info>, payer: &AccountInfo<'info>, sys
 
 
 
-fn count_book(ai: &AccountInfo, launch: &Pubkey, tier1: &Pubkey, volume: u128) -> bool {
-    if !ai.is_writable {
+fn count_book(acc: &AccountInfo, launch: &Pubkey, tier1: &Pubkey, volume: u128) -> bool {
+    if !acc.is_writable {
         return false;
     }
-    let Ok(mut d) = ai.try_borrow_mut_data() else { return false };
-    if !book_ok(ai, &d, launch) {
+    let Ok(mut d) = acc.try_borrow_mut_data() else { return false };
+    if !book_ok(acc, &d, launch) {
         return false;
     }
     let b: &mut RefVolumeBook = bytemuck::from_bytes_mut(&mut d[8..8 + REF_VOLUME_BOOK_SIZE]);
@@ -154,11 +154,11 @@ fn count_book(ai: &AccountInfo, launch: &Pubkey, tier1: &Pubkey, volume: u128) -
 }
 
 
-fn count_ref_volume_at(ai: &AccountInfo, launch: &Pubkey, tier1: &Pubkey, volume: u128) {
-    if *ai.owner != crate::ID || !ai.is_writable {
+fn count_ref_volume_at(acc: &AccountInfo, launch: &Pubkey, tier1: &Pubkey, volume: u128) {
+    if *acc.owner != crate::ID || !acc.is_writable {
         return;
     }
-    let Ok(mut d) = ai.try_borrow_mut_data() else { return };
+    let Ok(mut d) = acc.try_borrow_mut_data() else { return };
     if d.len() != 8 + REF_VOLUME_SIZE || d[..8] != *RefVolume::DISCRIMINATOR {
         return;
     }
@@ -166,7 +166,7 @@ fn count_ref_volume_at(ai: &AccountInfo, launch: &Pubkey, tier1: &Pubkey, volume
     if r.launch != *launch || r.referrer != *tier1 {
         return;
     }
-    if Pubkey::create_program_address(&[REF_VOLUME_SEED, launch.as_ref(), tier1.as_ref(), &[r.bump]], &crate::ID).ok() != Some(*ai.key) {
+    if Pubkey::create_program_address(&[REF_VOLUME_SEED, launch.as_ref(), tier1.as_ref(), &[r.bump]], &crate::ID).ok() != Some(*acc.key) {
         return;
     }
     r.volume = v3::ref_volume_add(r.volume, volume);
@@ -180,8 +180,8 @@ pub(crate) fn count_ref_volume(rem: &[AccountInfo], launch: &Pubkey, tier1: Opti
     let (Some(tier1), Some(last)) = (tier1, rem.last()) else { return };
     let volume = v3::buy_volume(gross as u128, refund as u128);
     let rv = if count_book(last, launch, &tier1, volume) { rem.len().checked_sub(2).map(|i| &rem[i]) } else { Some(last) };
-    if let Some(ai) = rv {
-        count_ref_volume_at(ai, launch, &tier1, volume);
+    if let Some(acc) = rv {
+        count_ref_volume_at(acc, launch, &tier1, volume);
     }
 }
 
@@ -218,7 +218,8 @@ pub struct DealEscrowOpenV3<'info> {
 
     #[account(mut)]
     pub launcher: Signer<'info>,
-    #[account(seeds = [LAUNCH_SEED, base_mint.key().as_ref()], bump = launch.load()?.bump, constraint = launch.load()?.creator == launcher.key() @ FloorError::NotAuthority)]
+
+    #[account(mut, seeds = [LAUNCH_SEED, base_mint.key().as_ref()], bump = launch.load()?.bump, constraint = launch.load()?.creator == launcher.key() @ FloorError::NotAuthority)]
     pub launch: AccountLoader<'info, LaunchV2>,
     #[account(address = launch.load()?.base_mint @ FloorError::BadAccount)]
     pub base_mint: Box<InterfaceAccount<'info, Mint>>,
@@ -240,6 +241,64 @@ pub struct DealEscrowOpenV3<'info> {
 
     #[account(mut)]
     pub ref_volume: Option<UncheckedAccount<'info>>,
+
+
+    /// CHECK:
+    pub config: Option<UncheckedAccount<'info>>,
+    /// CHECK:
+    pub kol: Option<UncheckedAccount<'info>>,
+    /// CHECK:
+    #[account(mut)]
+    pub kol_asset: Option<UncheckedAccount<'info>>,
+    /// CHECK:
+    #[account(mut)]
+    pub fee_dest: Option<UncheckedAccount<'info>>,
+    /// CHECK:
+    pub treasury: Option<UncheckedAccount<'info>>,
+    /// CHECK:
+    pub agency: Option<UncheckedAccount<'info>>,
+    /// CHECK:
+    #[account(mut)]
+    pub agency_asset: Option<UncheckedAccount<'info>>,
+    /// CHECK:
+    pub kol_link: Option<UncheckedAccount<'info>>,
+}
+
+
+pub(crate) struct RelAccs<'a, 'info> {
+    payer: AccountInfo<'info>,
+    launch: &'a AccountLoader<'info, LaunchV2>,
+    base_mint: AccountInfo<'info>,
+    escrow: AccountInfo<'info>,
+    asset_mint: AccountInfo<'info>,
+    vault: AccountInfo<'info>,
+    kol: AccountInfo<'info>,
+    kol_asset: AccountInfo<'info>,
+    fee_dest: AccountInfo<'info>,
+    treasury: AccountInfo<'info>,
+    config_treasury: Pubkey,
+    asset_token_program: AccountInfo<'info>,
+    associated_token_program: AccountInfo<'info>,
+    system_program: AccountInfo<'info>,
+    agency: Option<AccountInfo<'info>>,
+    agency_asset: Option<AccountInfo<'info>>,
+    ref_volume: Option<AccountInfo<'info>>,
+    kol_link: AccountInfo<'info>,
+}
+
+fn need<'info>(x: &Option<UncheckedAccount<'info>>) -> Result<AccountInfo<'info>> {
+    Ok(x.as_ref().ok_or(FloorError::BadAccount)?.to_account_info())
+}
+
+
+fn config_treasury(ai: &AccountInfo) -> Result<Pubkey> {
+    require_keys_eq!(*ai.key, Pubkey::find_program_address(&[CONFIG_SEED], &crate::ID).0, FloorError::BadAccount);
+    require_keys_eq!(*ai.owner, crate::ID, FloorError::BadAccount);
+    let d = ai.try_borrow_data()?;
+    let size = core::mem::size_of::<Config>();
+    require!(d.len() >= 8 + size && d[..8] == *Config::DISCRIMINATOR, FloorError::BadAccount);
+    let c: Config = bytemuck::pod_read_unaligned(&d[8..8 + size]);
+    Ok(c.treasury)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -345,6 +404,38 @@ pub fn deal_escrow_open_v3<'info>(
     }
     emit_event!(ctx, DealEscrowOpened { launch: launch_key, escrow: want, launcher: a.launcher.key(), kol, ref32, asset_mint: mi.key(), kind, n: n as u8, targets, amounts, total, expiry });
     emit_event!(ctx, DealEscrowTermsV3 { launch: launch_key, escrow: want, ref32, kinds: step_kinds, proof_mask, agency, agency_bps, vol_at_lock });
+
+    if (0..n).any(|i| v3::releases_at_lock(step_kinds[i], proof_mask & (1 << i) != 0)) {
+        let rel = RelAccs {
+            payer: payer.clone(),
+            launch: &a.launch,
+            base_mint: a.base_mint.to_account_info(),
+            escrow: ei.clone(),
+            asset_mint: mi.clone(),
+            vault: vi.clone(),
+            kol: need(&a.kol)?,
+            kol_asset: need(&a.kol_asset)?,
+            fee_dest: need(&a.fee_dest)?,
+            treasury: need(&a.treasury)?,
+            config_treasury: config_treasury(&need(&a.config)?)?,
+            asset_token_program: tp.clone(),
+            associated_token_program: a.associated_token_program.to_account_info(),
+            system_program: sys.clone(),
+            agency: a.agency.as_ref().map(|x| x.to_account_info()),
+            agency_asset: a.agency_asset.as_ref().map(|x| x.to_account_info()),
+            ref_volume: a.ref_volume.as_ref().map(|x| x.to_account_info()),
+            kol_link: need(&a.kol_link)?,
+        };
+
+        let rem = if hooked { ctx.remaining_accounts.get(floor_hook::cpi::EXTRAS..).unwrap_or(&[]) } else { ctx.remaining_accounts };
+        for i in 0..n {
+            if v3::releases_at_lock(step_kinds[i], proof_mask & (1 << i) != 0) {
+                let (released, split) = release_core(&rel, rem, i as u8, now)?;
+                emit_event!(ctx, released);
+                emit_event!(ctx, split);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -462,7 +553,7 @@ struct Moves {
 }
 
 
-fn kol_tiers(link: &AccountInfo, kol: &Pubkey) -> Result<[Pubkey; 3]> {
+pub(crate) fn kol_tiers(link: &AccountInfo, kol: &Pubkey) -> Result<[Pubkey; 3]> {
     let key = Pubkey::find_program_address(&[TRADER_LINK_SEED, kol.as_ref()], &crate::ID).0;
     require_keys_eq!(*link.key, key, FloorError::BadAccount);
     Ok(match read_link(link) {
@@ -472,8 +563,8 @@ fn kol_tiers(link: &AccountInfo, kol: &Pubkey) -> Result<[Pubkey; 3]> {
 }
 
 #[inline(never)]
-fn decide(a: &DealEscrowReleaseV3, i: usize, now: i64) -> Result<Moves> {
-    let ei = a.escrow.to_account_info();
+fn decide(a: &RelAccs, i: usize, now: i64) -> Result<Moves> {
+    let ei = a.escrow.clone();
     let mut e = escrow_mut(&ei)?;
     require_keys_eq!(e.launch, a.launch.key(), FloorError::BadAccount);
     require_keys_eq!(e.asset_mint, a.asset_mint.key(), FloorError::BadAccount);
@@ -482,10 +573,9 @@ fn decide(a: &DealEscrowReleaseV3, i: usize, now: i64) -> Result<Moves> {
     require_keys_eq!(e.asset_token_program, a.asset_token_program.key(), FloorError::BadAccount);
     require!(i < e.n as usize, FloorError::DealEscrowSteps);
     let kind = e.kinds[i];
-    let rv = a.ref_volume.as_ref().map(|r| r.to_account_info());
-    let value = step_value(kind, &a.launch, &a.base_mint.to_account_info(), rv.as_ref(), &e.kol, e.vol_at_lock, e.vol_src)?;
+    let value = step_value(kind, a.launch, &a.base_mint, a.ref_volume.as_ref(), &e.kol, e.vol_at_lock, e.vol_src)?;
 
-    let tiers = kol_tiers(&a.kol_link.to_account_info(), &e.kol)?;
+    let tiers = kol_tiers(&a.kol_link, &e.kol)?;
     let present = v3::ref_present(tiers.map(|t| t != Pubkey::default()));
     let released = e.released & (1u8 << i) != 0 || e.refunded != 0;
     let r = v3::check_release_v3(kind, released, e.armed_at[i], e.proof[i], e.proof_ends[i], now, e.expiry, value, e.targets[i], e.amounts[i] as u128, e.fee_bps, e.agency_bps, present).map_err(map3)?;
@@ -499,24 +589,47 @@ fn decide(a: &DealEscrowReleaseV3, i: usize, now: i64) -> Result<Moves> {
 
 
 #[allow(clippy::too_many_arguments)]
-fn credit_ref_owed<'info>(a: &DealEscrowReleaseV3<'info>, group: &[AccountInfo<'info>], hooked: bool, referrer: &Pubkey, amount: u64, decimals: u8, signer: &[&[u8]]) -> Result<()> {
+fn credit_ref_owed<'info>(a: &RelAccs<'_, 'info>, group: &[AccountInfo<'info>], hooked: bool, referrer: &Pubkey, amount: u64, decimals: u8, signer: &[&[u8]]) -> Result<()> {
+    let p = RefPay {
+        payer: a.payer.clone(),
+        system: a.system_program.clone(),
+        atp: a.associated_token_program.clone(),
+        mint: a.asset_mint.clone(),
+        token_program: a.asset_token_program.clone(),
+        vault: a.vault.clone(),
+        authority: a.escrow.clone(),
+    };
+    credit_ref_owed_with(&p, group, hooked, referrer, amount, decimals, signer)
+}
+
+
+pub(crate) struct RefPay<'info> {
+    pub payer: AccountInfo<'info>,
+    pub system: AccountInfo<'info>,
+    pub atp: AccountInfo<'info>,
+    pub mint: AccountInfo<'info>,
+    pub token_program: AccountInfo<'info>,
+    pub vault: AccountInfo<'info>,
+    pub authority: AccountInfo<'info>,
+}
+
+
+pub(crate) fn credit_ref_owed_with<'info>(p: &RefPay<'info>, group: &[AccountInfo<'info>], hooked: bool, referrer: &Pubkey, amount: u64, decimals: u8, signer: &[&[u8]]) -> Result<()> {
     let (owed, vault, extras) = match group {
         [owed, vault] if !hooked => (owed, vault, None),
         [owed, vault, x @ ..] if hooked && x.len() == floor_hook::cpi::EXTRAS => (owed, vault, Some(x)),
         _ => return err!(FloorError::BadAccount),
     };
-    let mint = a.asset_mint.key();
-    let tp = a.asset_token_program.key();
+    let mint = *p.mint.key;
+    let tp = *p.token_program.key;
     let (key, bump) = Pubkey::find_program_address(&[REF_OWED_SEED, referrer.as_ref(), mint.as_ref()], &crate::ID);
     require_keys_eq!(*owed.key, key, FloorError::BadAccount);
     require_keys_eq!(*vault.key, ata(&key, &mint, &tp), FloorError::BadAccount);
     if amount == 0 {
         return Ok(());
     }
-    let payer = a.caller.to_account_info();
-    let sys = a.system_program.to_account_info();
     if *owed.owner != crate::ID {
-        create_owned(&payer, owed, &sys, 8 + REF_OWED_SIZE, &crate::ID, &[REF_OWED_SEED, referrer.as_ref(), mint.as_ref(), &[bump]])?;
+        create_owned(&p.payer, owed, &p.system, 8 + REF_OWED_SIZE, &crate::ID, &[REF_OWED_SEED, referrer.as_ref(), mint.as_ref(), &[bump]])?;
         let mut d = owed.try_borrow_mut_data()?;
         d[..8].copy_from_slice(RefOwed::DISCRIMINATOR);
         let r: &mut RefOwed = bytemuck::from_bytes_mut(&mut d[8..8 + REF_OWED_SIZE]);
@@ -524,12 +637,10 @@ fn credit_ref_owed<'info>(a: &DealEscrowReleaseV3<'info>, group: &[AccountInfo<'
         r.quote_mint = mint;
         r.bump = bump;
     }
-    let mi = a.asset_mint.to_account_info();
-    let tpi = a.asset_token_program.to_account_info();
-    create_ata(&a.associated_token_program.to_account_info(), &payer, vault, owed, &mi, &sys, &tpi)?;
+    create_ata(&p.atp, &p.payer, vault, owed, &p.mint, &p.system, &p.token_program)?;
 
     let before = token_amount(vault)?;
-    crate::v2::books::quote_out(&tpi, &a.vault.to_account_info(), &mi, vault, &a.escrow.to_account_info(), hooked, extras, amount, decimals, &[signer])?;
+    crate::v2::books::quote_out(&p.token_program, &p.vault, &p.mint, vault, &p.authority, hooked, extras, amount, decimals, &[signer])?;
     let got = token_amount(vault)?.checked_sub(before).ok_or(FloorError::Overflow)?;
     require!(*owed.owner == crate::ID && owed.is_writable, FloorError::BadAccount);
     let mut d = owed.try_borrow_mut_data()?;
@@ -543,35 +654,64 @@ fn credit_ref_owed<'info>(a: &DealEscrowReleaseV3<'info>, group: &[AccountInfo<'
 pub fn deal_escrow_release_v3<'info>(ctx: Context<'info, DealEscrowReleaseV3<'info>>, step: u8) -> Result<()> {
     let a = &ctx.accounts;
     let now = Clock::get()?.unix_timestamp;
+    let rel = RelAccs {
+        payer: a.caller.to_account_info(),
+        launch: &a.launch,
+        base_mint: a.base_mint.to_account_info(),
+        escrow: a.escrow.to_account_info(),
+        asset_mint: a.asset_mint.to_account_info(),
+        vault: a.vault.to_account_info(),
+        kol: a.kol.to_account_info(),
+        kol_asset: a.kol_asset.to_account_info(),
+        fee_dest: a.fee_dest.to_account_info(),
+        treasury: a.treasury.to_account_info(),
+        config_treasury: a.config.load()?.treasury,
+        asset_token_program: a.asset_token_program.to_account_info(),
+        associated_token_program: a.associated_token_program.to_account_info(),
+        system_program: a.system_program.to_account_info(),
+        agency: a.agency.as_ref().map(|x| x.to_account_info()),
+        agency_asset: a.agency_asset.as_ref().map(|x| x.to_account_info()),
+        ref_volume: a.ref_volume.as_ref().map(|x| x.to_account_info()),
+        kol_link: a.kol_link.to_account_info(),
+    };
+    let (released, split) = release_core(&rel, ctx.remaining_accounts, step, now)?;
+    emit_event!(ctx, released);
+    emit_event!(ctx, split);
+    Ok(())
+}
+
+
+
+#[inline(never)]
+fn release_core<'info>(a: &RelAccs<'_, 'info>, rem: &[AccountInfo<'info>], step: u8, now: i64) -> Result<(DealEscrowReleased, DealEscrowSplit)> {
     let m = decide(a, step as usize, now)?;
 
     let (kol_part, agency_part, fee_rest) = (m.r.kol as u64, m.r.agency as u64, m.r.fee_rest as u64);
     let refs = m.r.refs.map(|x| x as u64);
-    let rem = ctx.remaining_accounts;
-    let ei = a.escrow.to_account_info();
-    let mi = a.asset_mint.to_account_info();
-    let tp = a.asset_token_program.to_account_info();
-    let vi = a.vault.to_account_info();
-    let atp = a.associated_token_program.to_account_info();
-    let sys = a.system_program.to_account_info();
-    let payer = a.caller.to_account_info();
+    let ei = a.escrow.clone();
+    let mi = a.asset_mint.clone();
+    let tp = a.asset_token_program.clone();
+    let vi = a.vault.clone();
+    let atp = a.associated_token_program.clone();
+    let sys = a.system_program.clone();
+    let payer = a.payer.clone();
     let hooked = crate::v2::books::quote_hooked(&mi);
     let (lk, kol, r, bump) = m.seeds;
     let signer: &[&[u8]] = &[DEAL_ESCROW_SEED, lk.as_ref(), kol.as_ref(), &r, &[bump]];
     let x = floor_hook::cpi::EXTRAS;
 
-    create_ata(&atp, &payer, &a.kol_asset.to_account_info(), &a.kol.to_account_info(), &mi, &sys, &tp)?;
+    create_ata(&atp, &payer, &a.kol_asset, &a.kol, &mi, &sys, &tp)?;
     if kol_part > 0 {
-        crate::v2::books::quote_out(&tp, &vi, &mi, &a.kol_asset.to_account_info(), &ei, hooked, extras_at(rem, 0, hooked), kol_part, m.decimals, &[signer])?;
+        crate::v2::books::quote_out(&tp, &vi, &mi, &a.kol_asset, &ei, hooked, extras_at(rem, 0, hooked), kol_part, m.decimals, &[signer])?;
     }
 
     if m.agency != Pubkey::default() {
-        let ag = a.agency.as_ref().ok_or(FloorError::BadAccount)?.to_account_info();
-        let aa = a.agency_asset.as_ref().ok_or(FloorError::BadAccount)?.to_account_info();
+        let ag = a.agency.as_ref().ok_or(FloorError::BadAccount)?;
+        let aa = a.agency_asset.as_ref().ok_or(FloorError::BadAccount)?;
         require_keys_eq!(ag.key(), m.agency, FloorError::BadAccount);
-        create_ata(&atp, &payer, &aa, &ag, &mi, &sys, &tp)?;
+        create_ata(&atp, &payer, aa, ag, &mi, &sys, &tp)?;
         if agency_part > 0 {
-            crate::v2::books::quote_out(&tp, &vi, &mi, &aa, &ei, hooked, extras_at(rem, 2 * x, hooked), agency_part, m.decimals, &[signer])?;
+            crate::v2::books::quote_out(&tp, &vi, &mi, aa, &ei, hooked, extras_at(rem, 2 * x, hooked), agency_part, m.decimals, &[signer])?;
         }
     }
 
@@ -589,7 +729,7 @@ pub fn deal_escrow_release_v3<'info>(ctx: Context<'info, DealEscrowReleaseV3<'in
         g += 1;
     }
 
-    let fd = a.fee_dest.to_account_info();
+    let fd = a.fee_dest.clone();
     if m.asset_kind == ESCROW_KIND_QUOTE {
         require_keys_eq!(fd.key(), a.launch.load()?.quote_vault, FloorError::BadAccount);
         if fee_rest > 0 {
@@ -600,21 +740,19 @@ pub fn deal_escrow_release_v3<'info>(ctx: Context<'info, DealEscrowReleaseV3<'in
             l.platform_owed = l.platform_owed.checked_add(got).ok_or(FloorError::Overflow)?;
         }
     } else {
-        let treasury = a.config.load()?.treasury;
+        let treasury = a.config_treasury;
         require!(treasury != Pubkey::default(), FloorError::TreasuryNotSet);
         require_keys_eq!(a.treasury.key(), treasury, FloorError::BadAccount);
-        create_ata(&atp, &payer, &fd, &a.treasury.to_account_info(), &mi, &sys, &tp)?;
+        create_ata(&atp, &payer, &fd, &a.treasury, &mi, &sys, &tp)?;
         if fee_rest > 0 {
             crate::v2::books::quote_out(&tp, &vi, &mi, &fd, &ei, hooked, extras_at(rem, x, hooked), fee_rest, m.decimals, &[signer])?;
         }
     }
     let fee = m.r.fee as u64;
-    emit_event!(ctx, DealEscrowReleased { launch: lk, escrow: ei.key(), ref32: m.ref32, step, kol, amount: m.amount, fee, market_cap: m.value });
-    emit_event!(
-        ctx,
-        DealEscrowSplit { launch: lk, escrow: ei.key(), ref32: m.ref32, step, kind: m.kind, kol, kol_part, agency: m.agency, agency_part, tiers: m.tiers, refs, fee_rest }
-    );
-    Ok(())
+    Ok((
+        DealEscrowReleased { launch: lk, escrow: ei.key(), ref32: m.ref32, step, kol, amount: m.amount, fee, market_cap: m.value },
+        DealEscrowSplit { launch: lk, escrow: ei.key(), ref32: m.ref32, step, kind: m.kind, kol, kol_part, agency: m.agency, agency_part, tiers: m.tiers, refs, fee_rest },
+    ))
 }
 
 

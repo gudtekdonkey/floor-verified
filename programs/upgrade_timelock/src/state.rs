@@ -26,6 +26,35 @@ impl Timelock {
 }
 
 
+
+#[account]
+pub struct ExecSeq {
+    pub bump: u8,
+    pub seq: u64,
+}
+
+impl ExecSeq {
+    pub const LEN: usize = 8 + 1 + 8;
+}
+
+
+
+
+#[account]
+pub struct Verification {
+    pub bump: u8,
+    pub operation: Pubkey,
+    pub buffer: Pubkey,
+    pub code_hash: [u8; 32],
+    pub data_len: u64,
+    pub seq: u64,
+}
+
+impl Verification {
+    pub const LEN: usize = 8 + 1 + 32 + 32 + 32 + 8 + 8;
+}
+
+
 #[account]
 pub struct Operation {
     pub bump: u8,
@@ -170,6 +199,29 @@ pub fn check_buffer(owner: &Pubkey, data: &[u8], authority: &Pubkey, code_hash: 
         TimelockError::BufferAuthorityNotTimelock
     );
     require!(buffer_code_hash(data) == *code_hash, TimelockError::CodeHashMismatch);
+    Ok(())
+}
+
+
+
+#[allow(clippy::too_many_arguments)]
+pub fn check_verified(
+    rec: &Verification,
+    operation: &Pubkey,
+    buffer: &Pubkey,
+    code_hash: &[u8; 32],
+    seq: u64,
+    owner: &Pubkey,
+    data: &[u8],
+    authority: &Pubkey,
+) -> Result<()> {
+    require!(
+        *owner == LOADER_V3 && buffer_authority(data) == Some(*authority),
+        TimelockError::BufferAuthorityNotTimelock
+    );
+    require!(rec.operation == *operation && rec.buffer == *buffer, TimelockError::AccountMismatch);
+    require!(rec.code_hash == *code_hash, TimelockError::CodeHashMismatch);
+    require!(rec.seq == seq && rec.data_len == data.len() as u64, TimelockError::StaleVerification);
     Ok(())
 }
 
@@ -475,6 +527,35 @@ mod tests {
         closed[0] = 0;
         assert_eq!(name(check_program(&LOADER_V3, &closed, 90, &pin)), "ProgramRedeployed");
         assert_eq!(name(check_program(&Pubkey::new_unique(), &at_schedule, 90, &pin)), "ProgramRedeployed");
+    }
+
+
+
+    #[test]
+    fn a_verification_holds_only_at_its_count_and_length() {
+        let (op, buf, pda, x) = (Pubkey::new_unique(), Pubkey::new_unique(), Pubkey::new_unique(), Pubkey::new_unique());
+        let code = vec![7u8; 4096];
+        let data = buffer(Some(pda), &code);
+        let h = buffer_code_hash(&data);
+        let rec = Verification { bump: 255, operation: op, buffer: buf, code_hash: h, data_len: data.len() as u64, seq: 5 };
+        let chk = |rec: &Verification, op: &Pubkey, buf: &Pubkey, h: &[u8; 32], seq: u64, owner: &Pubkey, d: &[u8]| {
+            check_verified(rec, op, buf, h, seq, owner, d, &pda)
+        };
+        assert!(chk(&rec, &op, &buf, &h, 5, &LOADER_V3, &data).is_ok());
+
+        assert_eq!(name(chk(&rec, &op, &buf, &h, 6, &LOADER_V3, &data)), "StaleVerification");
+
+        let mut longer = data.clone();
+        longer.push(0);
+        assert_eq!(name(chk(&rec, &op, &buf, &h, 5, &LOADER_V3, &longer)), "StaleVerification");
+
+        assert_eq!(name(chk(&rec, &op, &buf, &h, 5, &LOADER_V3, &buffer(Some(x), &code))), "BufferAuthorityNotTimelock");
+        assert_eq!(name(chk(&rec, &op, &buf, &h, 5, &LOADER_V3, &buffer(None, &code))), "BufferAuthorityNotTimelock");
+        assert_eq!(name(chk(&rec, &op, &buf, &h, 5, &x, &data)), "BufferAuthorityNotTimelock");
+
+        assert_eq!(name(chk(&rec, &x, &buf, &h, 5, &LOADER_V3, &data)), "AccountMismatch");
+        assert_eq!(name(chk(&rec, &op, &x, &h, 5, &LOADER_V3, &data)), "AccountMismatch");
+        assert_eq!(name(chk(&rec, &op, &buf, &[0; 32], 5, &LOADER_V3, &data)), "CodeHashMismatch");
     }
 
 

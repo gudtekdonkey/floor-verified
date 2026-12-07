@@ -149,7 +149,15 @@ interface IFloorBookEvents {
 
 
 
-    event RefSlices(uint256 indexed launchId, address indexed trader, uint256[3] traderParts, uint256[3] creatorParts, uint8 og);
+
+    event RefSlices(
+        uint256 indexed launchId,
+        address indexed trader,
+        uint256[3] traderParts,
+        uint256[3] creatorParts,
+        uint8 og,
+        address refWallet
+    );
 
     event OgUserSet(address indexed referrer, uint64 from, uint64 until, uint16 count);
 

@@ -51,6 +51,12 @@ library FloorDealEscrowV3 {
         uint256 kol;
     }
 
+
+
+    function releasesAtLock(uint8 kind, bool needsProof) internal pure returns (bool) {
+        return kind == STEP_UPFRONT && !needsProof;
+    }
+
     function proofInitial(bool needsProof) internal pure returns (uint8) {
         return needsProof ? PROOF_WAITING : PROOF_NONE;
     }

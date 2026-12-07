@@ -148,6 +148,13 @@ library FloorBookViews {
         v.slotRateBps = r.slotRateBps;
     }
 
+
+    function pricesE36(uint256 id) internal view returns (uint256 p0, uint256 price, uint256 floor) {
+        S.LaunchV2 storage l = S.layout().launches[id];
+        if (l.token == address(0)) revert IFloorAmm.UnknownLaunch();
+        return (M.priceE36(l.sqrtP0), M.priceE36(l.sqrtP), M.priceE36(l.sqrtF));
+    }
+
     function feeCurve(uint256 id) internal view returns (T.FeeCurve memory c) {
         S.LaunchV2 storage l = S.layout().launches[id];
         c.feeStartPpm = l.feeStartPpm;

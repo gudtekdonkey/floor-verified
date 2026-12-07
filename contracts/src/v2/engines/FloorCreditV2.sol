@@ -61,7 +61,16 @@ library FloorCreditV2 {
 
 
 
+
     bytes32 private constant REF_SLICES = keccak256("floor.book.v2.refSlices");
+
+
+    function noteRefWallet(address wallet) internal {
+        bytes32 k = REF_SLICES;
+        assembly ("memory-safe") {
+            tstore(add(k, 7), wallet)
+        }
+    }
 
 
     function noteRefs(uint256 base, uint256[3] memory parts, uint256 og) internal {
@@ -82,11 +91,15 @@ library FloorCreditV2 {
     }
 
 
+
+
+
     function emitRefs(uint256 id, address trader) internal {
         bytes32 k = REF_SLICES;
         uint256[3] memory t;
         uint256[3] memory c;
         uint256 og;
+        address w;
         bool any;
         for (uint256 i; i < 3; ++i) {
             uint256 a;
@@ -98,12 +111,19 @@ library FloorCreditV2 {
             (t[i], c[i]) = (a, b);
             if (a != 0 || b != 0) any = true;
         }
-        if (!any) return;
+        if (!any) {
+
+            assembly ("memory-safe") {
+                tstore(add(k, 6), 0)
+            }
+            return;
+        }
         assembly ("memory-safe") {
             og := tload(add(k, 6))
-            for { let i := 0 } lt(i, 7) { i := add(i, 1) } { tstore(add(k, i), 0) }
+            w := tload(add(k, 7))
+            for { let i := 0 } lt(i, 8) { i := add(i, 1) } { tstore(add(k, i), 0) }
         }
-        emit IFloorBookEvents.RefSlices(id, trader, t, c, uint8(og));
+        emit IFloorBookEvents.RefSlices(id, trader, t, c, uint8(og), w);
     }
 
 

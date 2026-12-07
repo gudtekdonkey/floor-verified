@@ -521,3 +521,125 @@ const _: () = assert!(core::mem::offset_of!(RefVolumeBook, len) == 32);
 const _: () = assert!(core::mem::offset_of!(RefVolumeBook, bump) == 33);
 const _: () = assert!(core::mem::offset_of!(RefVolumeBook, pad_entries) == 34);
 const _: () = assert!(core::mem::offset_of!(RefVolumeBook, entries) == 48);
+
+
+
+
+
+
+#[account(zero_copy)]
+#[derive(Debug)]
+pub struct AgencyDeal {
+    pub version: u8,
+    pub bump: u8,
+
+    pub n: u8,
+
+    pub kind: u8,
+
+    pub released: u8,
+
+    pub end: u8,
+
+    pub decimals: u8,
+
+    pub status: u8,
+
+    pub fee_bps: u16,
+
+    pub agency_bps: u16,
+
+    pub cancel: u8,
+
+    pub n_kols: u8,
+
+    pub required_mask: u16,
+
+    pub vol_src_mask: u16,
+    pub n_required: u8,
+
+    pub pad_expiry: [u8; 5],
+    pub expiry: i64,
+    pub opened_at: i64,
+
+    pub locked_at: i64,
+    pub launch: Pubkey,
+    pub launcher: Pubkey,
+
+    pub agency: Pubkey,
+    pub asset_mint: Pubkey,
+    pub asset_token_program: Pubkey,
+    pub vault: Pubkey,
+
+    pub ref32: [u8; 32],
+
+    pub required_hash: [u8; 32],
+
+    pub targets: [u128; 8],
+
+    pub vol_at_lock: u128,
+
+    pub amounts: [u64; 8],
+    pub armed_at: [i64; 8],
+    pub armed_slot: [u64; 8],
+    pub proof_ends: [i64; 8],
+
+    pub kol_owed: [u64; 10],
+
+    pub agency_owed: u64,
+    pub proof_hash: [[u8; 32]; 8],
+    pub kols: [Pubkey; 10],
+
+    pub kol_bps: [u16; 10],
+
+    pub kinds: [u8; 8],
+
+    pub proof: [u8; 8],
+
+    pub pad_size: [u8; 4],
+}
+pub const AGENCY_DEAL_SIZE: usize = 1_408;
+pub const AGENCY_DEAL_VERSION: u8 = 1;
+pub const AGENCY_DEAL_SEED: &[u8] = b"agency_deal";
+const _: () = assert!(core::mem::size_of::<AgencyDeal>() == AGENCY_DEAL_SIZE);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, version) == 0);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, bump) == 1);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, n) == 2);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, kind) == 3);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, released) == 4);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, end) == 5);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, decimals) == 6);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, status) == 7);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, fee_bps) == 8);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, agency_bps) == 10);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, cancel) == 12);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, n_kols) == 13);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, required_mask) == 14);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, vol_src_mask) == 16);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, n_required) == 18);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, pad_expiry) == 19);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, expiry) == 24);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, opened_at) == 32);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, locked_at) == 40);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, launch) == 48);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, launcher) == 80);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, agency) == 112);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, asset_mint) == 144);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, asset_token_program) == 176);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, vault) == 208);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, ref32) == 240);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, required_hash) == 272);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, targets) == 304);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, vol_at_lock) == 432);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, amounts) == 448);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, armed_at) == 512);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, armed_slot) == 576);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, proof_ends) == 640);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, kol_owed) == 704);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, agency_owed) == 784);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, proof_hash) == 792);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, kols) == 1048);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, kol_bps) == 1368);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, kinds) == 1388);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, proof) == 1396);
+const _: () = assert!(core::mem::offset_of!(AgencyDeal, pad_size) == 1404);

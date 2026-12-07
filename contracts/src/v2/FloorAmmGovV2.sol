@@ -13,13 +13,14 @@ import {FloorStorage} from "../FloorStorage.sol";
 import {FloorRewards} from "../libraries/FloorRewards.sol";
 import {FloorQuoteAlias} from "./FloorQuoteAlias.sol";
 import {IFloorBookEvents} from "./FloorBookTypes.sol";
+import {FloorAmmBurnV2} from "./FloorAmmBurnV2.sol";
 
 
 
 
 
 
-contract FloorAmmGovV2 is FloorStorage, Initializable {
+contract FloorAmmGovV2 is FloorStorage, Initializable, FloorAmmBurnV2 {
 
     uint256 internal constant METADATA_BASE_MAX = 72;
 

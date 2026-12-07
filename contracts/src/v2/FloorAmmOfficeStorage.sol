@@ -42,8 +42,13 @@ library FloorAmmOfficeStorage {
         Position[6] positions;
 
 
+
+
+
         bytes32 merging;
         uint8 mergeRole;
+        bool mergeInto;
+        uint16 mergeLeft;
         uint128 mergeUnitsFrom;
         uint128 mergeValueFrom;
         uint128 mergeUnitsTo;

@@ -608,6 +608,132 @@ pub struct DealEscrowProofObjected {
     pub step: u8,
 }
 
+
+
+
+#[event]
+pub struct AgencyDealOpened {
+    pub launch: Pubkey,
+    pub deal: Pubkey,
+    pub launcher: Pubkey,
+    pub agency: Pubkey,
+    pub ref32: [u8; 32],
+    pub asset_mint: Pubkey,
+    pub kind: u8,
+    pub n: u8,
+    pub targets: [u128; 8],
+    pub amounts: [u64; 8],
+    pub total: u64,
+    pub expiry: i64,
+}
+
+
+#[event]
+pub struct AgencyDealTerms {
+    pub launch: Pubkey,
+    pub deal: Pubkey,
+    pub kinds: [u8; 8],
+    pub proof_mask: u8,
+    pub agency_bps: u16,
+    pub fee_bps: u16,
+    pub required_hash: [u8; 32],
+    pub n_required: u8,
+}
+
+
+#[event]
+pub struct AgencyDealRoster {
+    pub launch: Pubkey,
+    pub deal: Pubkey,
+    pub n_kols: u8,
+    pub kols: [Pubkey; 10],
+    pub kol_bps: [u16; 10],
+    pub required_mask: u16,
+    pub vol_src_mask: u16,
+    pub locked_at: i64,
+    pub vol_at_lock: u128,
+}
+
+
+#[event]
+pub struct AgencyDealArmed {
+    pub launch: Pubkey,
+    pub deal: Pubkey,
+    pub step: u8,
+    pub value: u128,
+    pub armed_at: i64,
+}
+
+
+
+#[event]
+pub struct AgencyDealReleased {
+    pub launch: Pubkey,
+    pub deal: Pubkey,
+    pub step: u8,
+    pub kind: u8,
+    pub amount: u64,
+    pub fee: u64,
+    pub tiers: [Pubkey; 3],
+    pub refs: [u64; 3],
+    pub fee_rest: u64,
+    pub agency_total: u64,
+    pub parts: [u64; 10],
+    pub dust: u64,
+    pub value: u128,
+}
+
+
+#[event]
+pub struct AgencyDealPaid {
+    pub launch: Pubkey,
+    pub deal: Pubkey,
+    pub place: u8,
+    pub payee: Pubkey,
+    pub amount: u64,
+    pub owed: bool,
+}
+
+
+#[event]
+pub struct AgencyDealProof {
+    pub launch: Pubkey,
+    pub deal: Pubkey,
+    pub step: u8,
+    pub state: u8,
+    pub by: Pubkey,
+    pub proof_hash: [u8; 32],
+    pub ends: i64,
+}
+
+
+#[event]
+pub struct AgencyDealCancel {
+    pub launch: Pubkey,
+    pub deal: Pubkey,
+    pub by: u8,
+    pub agreed: u8,
+}
+
+
+#[event]
+pub struct AgencyDealEnded {
+    pub launch: Pubkey,
+    pub deal: Pubkey,
+    pub end: u8,
+    pub back: u64,
+}
+
+
+#[event]
+pub struct AgencyDealLeft {
+    pub launch: Pubkey,
+    pub deal: Pubkey,
+    pub place: u8,
+    pub kol: Pubkey,
+    pub kol_bps: [u16; 10],
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -699,5 +825,21 @@ mod tests {
         same(&DealEscrowProofSubmitted { launch: k(1), escrow: k(2), ref32: [3; 32], step: 4, proof_hash: [5; 32], state: 2, window_ends: 6 });
         same(&DealEscrowProofObjected { launch: k(1), escrow: k(2), ref32: [3; 32], step: 4 });
         same(&RefVolumeOpened { launch: k(1), referrer: k(2) });
+
+        let rs = crate::v2::events::RefSlices { launch: k(1), trader: k(2), trader_parts: [3, 4, 5], creator_parts: [6, 7, 8], og: 9, ref_wallet: k(10) };
+        assert_eq!(same(&rs), 16 + 145);
+        assert_eq!(&anchors(&rs)[16 + 113..], &[10u8; 32][..], "`ref_wallet` is the last 32 bytes");
+
+        let a = |b: u8| [b; 32];
+        assert_eq!(same(&AgencyDealOpened { launch: k(1), deal: k(2), launcher: k(3), agency: k(4), ref32: a(5), asset_mint: k(6), kind: 1, n: 8, targets: [u128::MAX; 8], amounts: [u64::MAX; 8], total: 7, expiry: 8 }), 16 + 402);
+        assert_eq!(same(&AgencyDealTerms { launch: k(1), deal: k(2), kinds: [2; 8], proof_mask: 3, agency_bps: 4, fee_bps: 5, required_hash: a(6), n_required: 7 }), 16 + 110);
+        assert_eq!(same(&AgencyDealRoster { launch: k(1), deal: k(2), n_kols: 10, kols: [k(3); 10], kol_bps: [1_000; 10], required_mask: 0x3ff, vol_src_mask: 0x3ff, locked_at: 4, vol_at_lock: u128::MAX }), 16 + 433);
+        assert_eq!(same(&AgencyDealArmed { launch: k(1), deal: k(2), step: 3, value: u128::MAX, armed_at: 4 }), 16 + 89);
+        assert_eq!(same(&AgencyDealReleased { launch: k(1), deal: k(2), step: 3, kind: 4, amount: 5, fee: 6, tiers: [k(7), k(8), k(9)], refs: [10, 11, 12], fee_rest: 13, agency_total: 14, parts: [15; 10], dust: 16, value: u128::MAX }), 16 + 322);
+        assert_eq!(same(&AgencyDealPaid { launch: k(1), deal: k(2), place: 255, payee: k(3), amount: 4, owed: false }), 16 + 106);
+        assert_eq!(same(&AgencyDealProof { launch: k(1), deal: k(2), step: 3, state: 4, by: k(5), proof_hash: a(6), ends: 7 }), 16 + 138);
+        assert_eq!(same(&AgencyDealCancel { launch: k(1), deal: k(2), by: 1, agreed: 3 }), 16 + 66);
+        assert_eq!(same(&AgencyDealEnded { launch: k(1), deal: k(2), end: 3, back: 4 }), 16 + 73);
+        assert_eq!(same(&AgencyDealLeft { launch: k(1), deal: k(2), place: 3, kol: k(4), kol_bps: [5; 10] }), 16 + 117);
     }
 }

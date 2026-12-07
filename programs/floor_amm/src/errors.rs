@@ -249,4 +249,11 @@ pub enum FloorError {
     OfficeMergeLocked,
     #[msg("no merge is in flight between these Offices")]
     OfficeNoMerge,
+
+    #[msg("the agency deal's roster is not valid (count, keys, shares, or the required KOLs)")]
+    AgencyDealRoster,
+    #[msg("the agency deal is not in a state that allows this")]
+    AgencyDealState,
+    #[msg("the agency deal's required count and hash disagree, or more than 10 are required")]
+    AgencyDealRequired,
 }

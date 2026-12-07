@@ -8,6 +8,11 @@ pub const AUTHORITY_SEED: &[u8] = b"authority";
 pub const OPERATION_SEED: &[u8] = b"operation";
 
 
+pub const EXEC_SEQ_SEED: &[u8] = b"exec_seq";
+
+pub const VERIFIED_SEED: &[u8] = b"verified";
+
+
 pub const INITIAL_DELAY: u64 = 10 * 60;
 
 pub const MAX_DELAY: u64 = 30 * 24 * 60 * 60;

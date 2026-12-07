@@ -778,7 +778,8 @@ fn ranges_of(b: &Book) -> &[Range] {
 
 
 
-fn k_piece(sqrt_f: Sqrt, top: Sqrt, left: u128, cap: u64) -> Result<Seg, MathError> {
+
+pub fn k_piece(sqrt_f: Sqrt, top: Sqrt, left: u128, cap: u64) -> Result<Seg, MathError> {
 
     match k_piece_in(sqrt_f, top, left, cap) {
         Err(MathError::Overflow) => Ok(Seg::default()),
@@ -797,6 +798,8 @@ fn k_piece_in(sqrt_f: Sqrt, top: Sqrt, left: u128, cap: u64) -> Result<Seg, Math
         return Ok(s);
     }
     let mut l2 = ovf(mul_div(left, cap as u128, t, Round::Down))?;
+
+    let mut bad = left;
     for _ in 0..=CUT_NUDGES {
         if l2 == 0 {
             break;
@@ -805,9 +808,41 @@ fn k_piece_in(sqrt_f: Sqrt, top: Sqrt, left: u128, cap: u64) -> Result<Seg, Math
         if toks(&s)? <= cap as u128 {
             return Ok(s);
         }
+        bad = l2;
         l2 -= 1;
     }
-    Ok(Seg::default())
+    k_piece_search(sqrt_f, top, bad, cap)
+}
+
+
+
+
+
+
+
+
+
+fn k_piece_search(sqrt_f: Sqrt, top: Sqrt, bad: u128, cap: u64) -> Result<Seg, MathError> {
+    let d = top - sqrt_f;
+    let mut l = ovf(liquidity_for_tokens(sqrt_f, top, cap as u128))?;
+    let mut nudges = 0;
+    while l > 0 && ovf(tokens_between(l, sqrt_f, top, Round::Up))? > cap as u128 {
+        if nudges == CUT_NUDGES {
+            return Ok(Seg::default());
+        }
+        l -= 1;
+        nudges += 1;
+    }
+    if l == 0 {
+        return Ok(Seg::default());
+    }
+    let money = ovf(money_between(ovf(l.checked_add(1))?, sqrt_f, top, Round::Up))? - 1;
+    let m = (ovf(mul_div(ovf(money.checked_add(1))?, d, top, Round::Up))? - 1).min(bad - 1);
+    let s = absorb(sqrt_f, top, m)?;
+    if s.money == 0 || seg_tokens(&s)? > cap as u128 {
+        return Ok(Seg::default());
+    }
+    Ok(s)
 }
 
 
@@ -1121,6 +1156,107 @@ mod tests {
             };
         }
         r
+    }
+
+
+    fn k_piece_nudges_only(f: Sqrt, top: Sqrt, left: u128, cap: u64) -> Result<Seg, MathError> {
+        if left == 0 || cap == 0 || top <= f {
+            return Ok(Seg::default());
+        }
+        let s = absorb(f, top, left)?;
+        let t = seg_tokens(&s)?;
+        if t <= cap as u128 {
+            return Ok(s);
+        }
+        let mut l2 = ovf(mul_div(left, cap as u128, t, Round::Down))?;
+        for _ in 0..=CUT_NUDGES {
+            if l2 == 0 {
+                break;
+            }
+            let s = absorb(f, top, l2)?;
+            if seg_tokens(&s)? <= cap as u128 {
+                return Ok(s);
+            }
+            l2 -= 1;
+        }
+        Ok(Seg::default())
+    }
+
+
+    fn k_best(f: Sqrt, top: Sqrt, hi: u128, cap: u64) -> Option<u128> {
+        let fits = |m: u128| absorb(f, top, m).ok().and_then(|s| seg_tokens(&s).ok()).map(|t| t <= cap as u128);
+        let (mut lo, mut hi) = (0u128, hi);
+        while lo < hi {
+            let mid = hi - (hi - lo) / 2;
+            if fits(mid)? {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        Some(lo)
+    }
+
+
+
+
+    #[test]
+    fn k_piece_lays_the_largest_fitting_premium() {
+
+        let (f, top, left, cap) = (28017605732615304773632u128, 499018464999431664041984u128, 1236186u128, 1462u64);
+        assert_eq!(k_piece_nudges_only(f, top, left, cap).unwrap().money, 0, "the nudges gave up");
+        let s = k_piece(f, top, left, cap).unwrap();
+        assert_eq!(s, absorb(f, top, 865_133).unwrap());
+        assert!(seg_tokens(&s).unwrap() <= cap as u128);
+
+        let (f, top, left, cap) = (803539833067538087936u128, 25410160631649044267008u128, 1062660873835762292466215u128, 1u64);
+        assert_eq!(k_piece_nudges_only(f, top, left, cap).unwrap().money, 0);
+        let best = absorb(f, top, k_best(f, top, left, cap).unwrap()).unwrap();
+        let laid = k_piece(f, top, left, cap).unwrap();
+        if seg_tokens(&best).unwrap() == 0 {
+            assert_eq!(laid.money, 0, "its best bids for no token: no piece");
+        } else {
+            assert_eq!(laid, best);
+        }
+
+
+        let mut seed = 0x5107_1a7e_u64;
+        let (mut same, mut fixed, mut none) = (0u32, 0u32, 0u32);
+        for _ in 0..200_000 {
+            let r = rng(&mut seed);
+            let fe = (r % 54) as u32;
+            let f = (1u128 << (57 + fe / 2)) + (rng(&mut seed) as u128 % (1u128 << (56 + fe / 2)));
+            let w = 1 + rng(&mut seed) % 5_000;
+            let top = f + (f / 1_000) * w as u128 + rng(&mut seed) as u128 % 1_000;
+            let left = (rng(&mut seed) as u128 >> (rng(&mut seed) % 64)) * (1 + (rng(&mut seed) as u128 >> (rng(&mut seed) % 64)));
+            let cap = (rng(&mut seed) >> (14 + rng(&mut seed) % 50)).max(1);
+            let (Ok(old), Ok(new)) = (k_piece_nudges_only(f, top, left, cap), k_piece(f, top, left, cap)) else { continue };
+            if old.money > 0 {
+                assert_eq!(new, old, "f {f} top {top} left {left} cap {cap}");
+                same += 1;
+                continue;
+            }
+            match k_best(f, top, left, cap) {
+                Some(0) => {
+                    assert_eq!(new.money, 0);
+                    none += 1;
+                }
+                Some(m) => {
+                    let best = absorb(f, top, m).unwrap();
+                    if seg_tokens(&best).unwrap() == 0 {
+
+                        assert_eq!(new.money, 0, "f {f} top {top} left {left} cap {cap} best {m}");
+                        none += 1;
+                    } else {
+                        assert_eq!(new, best, "f {f} top {top} left {left} cap {cap} best {m}");
+                        fixed += 1;
+                    }
+                }
+                None => {}
+            }
+        }
+        println!("k_piece fuzz: same as the nudges {same}, fixed {fixed}, none {none}");
+        assert!(same > 1_000 && fixed > 1_000, "same {same} fixed {fixed} none {none}");
     }
 
     fn rng(seed: &mut u64) -> u64 {

@@ -739,18 +739,49 @@ library FloorSplitRelay {
 
 
 
+
     function _kPieceCut(uint256 sf, uint256 top, uint256 left, uint256 tokLeft) internal pure returns (Seg memory g) {
-        if (top <= sf) return g;
+        if (left == 0 || tokLeft == 0 || top <= sf) return g;
+
 
         uint256 l = left;
+        uint256 bad = left;
         for (uint256 k; k < W.CUT_NUDGES + 2 && l != 0; ++k) {
             (bool ok, Seg memory h, uint256 tok) = _kTry(sf, top, l);
 
             if (!ok) return g;
             if (tok <= tokLeft) return h;
+            bad = l;
             l = k == 0 ? Math.mulDiv(left, tokLeft, tok) : l - 1;
         }
-        return g;
+        return _kSearch(sf, top, bad, tokLeft);
+    }
+
+
+
+
+    function _kSearch(uint256 sf, uint256 top, uint256 bad, uint256 cap) private pure returns (Seg memory g) {
+        (bool ok, uint256 l) = Q.liquidityForTokens(sf, top, cap);
+        if (!ok) return g;
+        for (uint256 k; l != 0; ++k) {
+            uint256 t;
+            (ok, t) = Q.tokensBetween(l, sf, top, true);
+            if (!ok) return g;
+            if (t <= cap) break;
+            if (k == W.CUT_NUDGES) return g;
+            --l;
+        }
+
+        if (l == 0 || l == U128) return g;
+        uint256 money;
+        (ok, money) = Q.moneyBetween(l + 1, sf, top, true);
+        if (!ok) return g;
+
+        uint256 m = W._min(Math.mulDiv(money, top - sf, top, Math.Rounding.Ceil) - 1, bad - 1);
+        Seg memory h;
+        uint256 tok;
+        (ok, h, tok) = _kTry(sf, top, m);
+        if (ok && h.money != 0 && tok <= cap) return h;
     }
 
 

@@ -172,6 +172,11 @@ abstract contract FloorAmmDealEscrowV2 is FloorAmmDealEscrowBaseV2 {
         }
         e.volAtLock = vol;
         emit IFloorAmm.DealEscrowTermsV3(launchId, id, ref32, t.kinds, t.proofMask, t.agency, t.agencyBps, vol);
+
+
+        for (uint256 i; i < n; ++i) {
+            if (D3.releasesAtLock(t.kinds[i], t.proofMask & (uint8(1) << i) != 0)) _releaseV3(id, uint8(i));
+        }
     }
 
 
@@ -193,6 +198,11 @@ abstract contract FloorAmmDealEscrowV2 is FloorAmmDealEscrowBaseV2 {
     }
 
     function dealEscrowReleaseV3(bytes32 id, uint8 step) external nonReentrant {
+        _releaseV3(id, step);
+    }
+
+
+    function _releaseV3(bytes32 id, uint8 step) private {
         (S.DealEscrowV2 storage e, bool released) = _escrowStep(id, step);
         D3.ReleaseIn memory a;
         a.kind = e.kinds[step];

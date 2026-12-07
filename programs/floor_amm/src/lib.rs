@@ -610,8 +610,105 @@ pub mod floor_amm {
 
 
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn agency_deal_open<'info>(
+        ctx: Context<'info, AgencyDealOpen<'info>>,
+        agency: Pubkey,
+        ref32: [u8; 32],
+        kind: u8,
+        kinds: [u8; 8],
+        targets: [u128; 8],
+        amounts: [u64; 8],
+        n: u8,
+        proof_mask: u8,
+        agency_bps: u16,
+        required_hash: [u8; 32],
+        n_required: u8,
+        expiry: i64,
+    ) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_open(ctx, agency, ref32, kind, kinds, targets, amounts, n, proof_mask, agency_bps, required_hash, n_required, expiry)
+    }
+
+
+    pub fn agency_deal_withdraw<'info>(ctx: Context<'info, AgencyDealBack<'info>>) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_withdraw(ctx)
+    }
+
+
+    pub fn agency_deal_set_roster<'info>(ctx: Context<'info, AgencyDealSetRoster<'info>>, kols: Vec<Pubkey>, kol_bps: Vec<u16>, required_mask: u16) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_set_roster(ctx, kols, kol_bps, required_mask)
+    }
+
+
+    pub fn agency_deal_arm<'info>(ctx: Context<'info, AgencyDealArm<'info>>, step: u8) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_arm(ctx, step)
+    }
+
+
+    pub fn agency_deal_release<'info>(ctx: Context<'info, AgencyDealRelease<'info>>, step: u8) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_release(ctx, step)
+    }
+
+
+    pub fn agency_deal_pay<'info>(ctx: Context<'info, AgencyDealPay<'info>>, places: u16) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_pay(ctx, places)
+    }
+
+
+    pub fn agency_deal_claim<'info>(ctx: Context<'info, AgencyDealClaim<'info>>, place: u8) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_claim(ctx, place)
+    }
+
+
+    pub fn agency_deal_refund<'info>(ctx: Context<'info, AgencyDealBack<'info>>) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_refund(ctx)
+    }
+
+
+    pub fn agency_deal_cancel<'info>(ctx: Context<'info, AgencyDealBack<'info>>) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_cancel(ctx)
+    }
+
+
+    pub fn agency_deal_submit_proof<'info>(ctx: Context<'info, AgencyDealParty<'info>>, step: u8, proof_hash: [u8; 32]) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_submit_proof(ctx, step, proof_hash)
+    }
+
+
+    pub fn agency_deal_object<'info>(ctx: Context<'info, AgencyDealParty<'info>>, step: u8) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_object(ctx, step)
+    }
+
+
+    pub fn agency_deal_close<'info>(ctx: Context<'info, AgencyDealClose<'info>>) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_close(ctx)
+    }
+
+
+    pub fn agency_deal_leave<'info>(ctx: Context<'info, AgencyDealParty<'info>>, place: u8) -> Result<()> {
+        v2::instructions::agency_deal::agency_deal_leave(ctx, place)
+    }
+
+
+
 
     pub fn relay_book(ctx: Context<RelayBook>) -> Result<()> {
         v2::instructions::relay_book_ix::relay_book(ctx)
+    }
+
+
+
+    pub fn office_propose_merge_into<'info>(ctx: Context<'info, OfficeAdmin<'info>>, other_office_id: [u8; 32], new_controller: Pubkey) -> Result<()> {
+        v2::instructions::office_merge::office_propose_merge_into(ctx, other_office_id, new_controller)
+    }
+
+
+    pub fn office_merge_absent_b<'info>(ctx: Context<'info, OfficeMergeAbsentB<'info>>, other_office_id: [u8; 32]) -> Result<()> {
+        v2::instructions::office_merge::office_merge_absent_b(ctx, other_office_id)
+    }
+
+
+    pub fn office_merge_absent_a<'info>(ctx: Context<'info, OfficeAcceptMerge<'info>>, other_office_id: [u8; 32]) -> Result<()> {
+        v2::instructions::office_merge::office_merge_absent_a(ctx, other_office_id)
     }
 }

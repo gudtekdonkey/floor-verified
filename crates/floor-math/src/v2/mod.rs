@@ -25,6 +25,7 @@ pub mod circulating;
 pub mod create;
 pub mod escrow;
 pub mod escrow_v3;
+pub mod escrow_agency;
 pub mod feasibility;
 pub mod fees;
 pub mod genesis;

@@ -3,12 +3,14 @@ pub mod cancel;
 pub mod execute;
 pub mod initialize;
 pub mod schedule;
+pub mod verify_buffer;
 
 pub use accept_proposer::*;
 pub use cancel::*;
 pub use execute::*;
 pub use initialize::*;
 pub use schedule::*;
+pub use verify_buffer::*;
 
 use anchor_lang::prelude::*;
 

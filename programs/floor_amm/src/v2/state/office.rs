@@ -84,9 +84,15 @@ pub struct Office {
     pub merged: u8,
     pub bump: u8,
 
+
     pub merge_role: u8,
 
-    pub pad_merge: [u8; 5],
+
+    pub merge_into: u8,
+
+    pub merge_left: u16,
+
+    pub pad_left: [u8; 2],
 
     pub merge_with: [u8; 32],
 
@@ -108,6 +114,10 @@ pub struct Office {
 pub const MERGE_KEPT: u8 = 1;
 
 pub const MERGE_AWAY: u8 = 2;
+
+pub const MERGE_KEPT_ALONE: u8 = 3;
+
+pub const MERGE_KEPT_NEW: u8 = 4;
 pub const OFFICE_HEAD: usize = 384 + OFFICE_POSITION_SIZE * OFFICE_POSITION_SLOTS;
 const _: () = assert!(OFFICE_HEAD == 960);
 const _: () = assert!(core::mem::size_of::<Office>() == OFFICE_HEAD);
@@ -125,6 +135,9 @@ const _: () = assert!(core::mem::offset_of!(Office, mergeable) == 167);
 const _: () = assert!(core::mem::offset_of!(Office, merged) == 168);
 const _: () = assert!(core::mem::offset_of!(Office, bump) == 169);
 const _: () = assert!(core::mem::offset_of!(Office, merge_role) == 170);
+const _: () = assert!(core::mem::offset_of!(Office, merge_into) == 171);
+const _: () = assert!(core::mem::offset_of!(Office, merge_left) == 172);
+const _: () = assert!(core::mem::offset_of!(Office, pad_left) == 174);
 const _: () = assert!(core::mem::offset_of!(Office, merge_with) == 176);
 const _: () = assert!(core::mem::offset_of!(Office, merge_controller) == 208);
 const _: () = assert!(core::mem::offset_of!(Office, merged_from) == 240);

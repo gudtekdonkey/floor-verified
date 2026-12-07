@@ -32,3 +32,5 @@ pub mod office_trade;
 pub use office_trade::*;
 pub mod office_merge;
 pub use office_merge::*;
+pub mod agency_deal;
+pub use agency_deal::*;

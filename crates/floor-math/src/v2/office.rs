@@ -244,6 +244,23 @@ pub fn check_merge(n_a: u16, cap_a: u16, n_b: u16, cap_b: u16, positions_a: usiz
 
 
 
+
+
+
+
+
+
+pub fn check_merge_value(units_from: u128, value_from: u128, units_to: u128, value_to: u128) -> Result<(), OfficeError> {
+    if units_to > 0 && value_to == 0 {
+        return Err(OfficeError::ZeroValue);
+    }
+    let all = merge_units(units_from, units_from, value_from, units_to, value_to)?;
+    units_to.checked_add(all).ok_or(OfficeError::Overflow)?;
+    Ok(())
+}
+
+
+
 pub fn check_unlocked(merging: bool) -> Result<(), OfficeError> {
     if merging {
         return Err(OfficeError::MergeLocked);

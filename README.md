@@ -30,11 +30,11 @@ cargo build-sbf --tools-version v1.57 --manifest-path programs/upgrade_timelock/
 sha256sum target/deploy/*.so
 ```
 
-| Program | sha256 of the .so |
-|---|---|
-| `floor_amm.so` | `76a4016addcaff4bb9f3ba701d8103bd123806a6195621cb26c8b0872f0b58d3` |
-| `floor_hook.so` | `3dcb353fdda4cf438b9ec7adf07abbd13c6f31c3141e004b456a1991614196c7` |
-| `upgrade_timelock.so` | executable hash (sha256 without trailing zeros) `e774eb2f731c211efc7352aa43d7ddbbf8da29e0f5d0092cabae10d8e1378338` |
+| Program | sha256 of the .so | Executable hash (what is on chain) |
+|---|---|---|
+| `floor_amm.so` | `ab4451eebc050a0cb37be89485d663ee5faff1e34410236bd1bf960ed7b32182` | `c1578f56221f8a229f4685f10ab6ae89049723b55b8498b9fddb7ee2cf01b829` |
+| `floor_hook.so` | `3dcb353fdda4cf438b9ec7adf07abbd13c6f31c3141e004b456a1991614196c7` | `17991085f6177868d95957cccc4069b3ce9be3c50ee2b91635e09f119b40f5df` |
+| `upgrade_timelock.so` | `92efb36d04701542180b5a6e7ae6dccdd819fab79954b12dab05bb250def816c` | `d71410c8f7c0129de5cd33b5aebee4667bc9cbd375d029b0bcecc3d862369a36` |
 
 On chain a program account is zero-padded: compare the executable hash (the sha256 of the bytes with trailing zero bytes
 removed), as `solana-verify get-executable-hash` prints it, not the sha256 of a dump.

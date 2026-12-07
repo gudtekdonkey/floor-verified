@@ -50,4 +50,6 @@ pub struct TraderCtx {
 
 
     pub og_until: [u64; 3],
+
+    pub wallet: Pubkey,
 }

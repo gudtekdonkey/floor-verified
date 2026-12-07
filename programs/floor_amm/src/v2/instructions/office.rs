@@ -286,7 +286,15 @@ pub(crate) fn office_mut<'a>(acc: &'a AccountInfo) -> Result<OfficeMut<'a>> {
 }
 
 
+
+pub(crate) fn absent(acc: &AccountInfo) -> bool {
+    *acc.owner != crate::ID && acc.data_is_empty()
+}
+
+
+
 pub(crate) fn office_mut_merging<'a>(acc: &'a AccountInfo) -> Result<OfficeMut<'a>> {
+    require!(!absent(acc), FloorError::OfficeNotMember);
     require!(*acc.owner == crate::ID, FloorError::BadAccount);
     let d = acc.try_borrow_mut_data()?;
     require!(d.len() >= 8 + OFFICE_HEAD && (d.len() - 8 - OFFICE_HEAD) % OFFICE_MEMBER_SIZE == 0 && d[..8] == *Office::DISCRIMINATOR, FloorError::BadAccount);
@@ -342,22 +350,30 @@ pub fn office_open<'info>(ctx: Context<'info, OfficeOpen<'info>>, office_id: [u8
     let space = office_space(OFFICE_OPEN_SLOTS);
     create_owned(&a.controller.to_account_info(), &oi, &a.system_program.to_account_info(), space, &crate::ID, &[OFFICE_SEED, &office_id, &[bump]])?;
     create_ata(&a.associated_token_program.to_account_info(), &a.controller.to_account_info(), &a.pool_quote.to_account_info(), &oi, &a.quote_mint.to_account_info(), &a.system_program.to_account_info(), &a.quote_token_program.to_account_info())?;
-    {
-        let mut d = oi.try_borrow_mut_data()?;
-        d[..8].copy_from_slice(Office::DISCRIMINATOR);
-        let (h, m) = d[8..space].split_at_mut(OFFICE_HEAD);
-        let o: &mut Office = bytemuck::from_bytes_mut(h);
-        let members: &mut [OfficeMember] = bytemuck::cast_slice_mut(m);
-        o.office_id = office_id;
-        o.controller = a.controller.key();
-        o.quote_mint = a.quote_mint.key();
-        o.cap = OFFICE_MEMBERS_MAX;
-        o.mergeable = 1;
-        o.bump = bump;
-        o.n_members = 1;
-        members[0] = OfficeMember { wallet: a.controller.key(), ..Default::default() };
-    }
+    init_head(&oi, &office_id, bump, &a.quote_mint.key(), OFFICE_MEMBERS_MAX, Some(&a.controller.key()))?;
     emit_event!(ctx, OfficeOpened { office_id, controller: a.controller.key(), quote: a.quote_mint.key() });
+    Ok(())
+}
+
+
+
+
+pub(crate) fn init_head(oi: &AccountInfo, office_id: &[u8; 32], bump: u8, quote: &Pubkey, cap: u16, controller: Option<&Pubkey>) -> Result<()> {
+    let mut d = oi.try_borrow_mut_data()?;
+    d[..8].copy_from_slice(Office::DISCRIMINATOR);
+    let (h, m) = d[8..].split_at_mut(OFFICE_HEAD);
+    let o: &mut Office = bytemuck::from_bytes_mut(h);
+    let members: &mut [OfficeMember] = bytemuck::cast_slice_mut(m);
+    o.office_id = *office_id;
+    o.quote_mint = *quote;
+    o.cap = cap;
+    o.bump = bump;
+    if let Some(c) = controller {
+        o.controller = *c;
+        o.mergeable = 1;
+        o.n_members = 1;
+        members[0] = OfficeMember { wallet: *c, ..Default::default() };
+    }
     Ok(())
 }
 
@@ -428,6 +444,10 @@ pub fn office_accept_controller<'info>(ctx: Context<'info, OfficeAdmin<'info>>) 
         member_of(&o, &s)?;
         o.controller = s;
         o.pending_controller = Pubkey::default();
+
+        o.merge_with = [0; 32];
+        o.merge_controller = Pubkey::default();
+        o.merge_into = 0;
         o.office_id
     };
     emit_event!(ctx, OfficeControllerSet { office_id: id, controller: s });
@@ -571,8 +591,12 @@ fn pay_out<'info>(ctx: Context<'info, OfficeLeaveAccounts<'info>>, by_controller
         o.share_sum = o.share_sum.checked_sub(o.members[i].share_bps).ok_or(FloorError::OfficeOverflow)?;
         o.remove_member(i);
         if o.n_members == 0 {
+
             o.controller = Pubkey::default();
             o.pending_controller = Pubkey::default();
+            o.merge_with = [0; 32];
+            o.merge_controller = Pubkey::default();
+            o.merge_into = 0;
         } else if o.pending_controller == who {
             o.pending_controller = Pubkey::default();
         }

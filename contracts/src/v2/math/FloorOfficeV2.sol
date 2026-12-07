@@ -138,6 +138,19 @@ library FloorOfficeV2 {
     }
 
 
+
+
+
+    function checkMergeValue(uint256 unitsFrom, uint256 valueFrom, uint256 unitsTo, uint256 valueTo) internal pure returns (uint8 err) {
+        if (unitsFrom > U128 || valueFrom > U128 || unitsTo > U128 || valueTo > U128) return E_OVERFLOW;
+        if (unitsTo > 0 && valueTo == 0) return E_ZERO_VALUE;
+        uint256 all;
+        (err, all) = mergeUnits(unitsFrom, unitsFrom, valueFrom, unitsTo, valueTo);
+        if (err != 0) return err;
+        if (unitsTo + all > U128) return E_OVERFLOW;
+    }
+
+
     function checkUnlocked(bool merging) internal pure returns (uint8) {
         return merging ? E_MERGE_LOCKED : 0;
     }

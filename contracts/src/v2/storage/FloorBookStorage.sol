@@ -112,6 +112,43 @@ library FloorBookStorage {
         uint32 kKept;
     }
 
+
+
+
+
+    struct AgencyDealV1 {
+        uint256 launchId;
+        address launcher;
+        uint8 n;
+        bool isToken;
+        uint8 released;
+        uint8 end;
+        uint16 feeBps;
+        uint16 agencyBps;
+        uint8 status;
+        uint8 cancel;
+        uint8 nKols;
+        uint8 nRequired;
+        uint16 requiredMask;
+        address agency;
+        int64 expiry;
+        int64 lockedAt;
+        address asset;
+        bytes32 ref32;
+        bytes32 requiredHash;
+        uint256[8] targets;
+        uint256[8] amounts;
+        int64[8] armedAt;
+        uint64[8] armedBlock;
+        uint8[8] kinds;
+        uint8[8] proof;
+        int64[8] proofEnds;
+        bytes32[8] proofHash;
+        uint256 volAtLock;
+        address[10] kols;
+        uint16[10] kolBps;
+    }
+
     struct Layout {
         mapping(uint256 => LaunchV2) launches;
 
@@ -140,6 +177,9 @@ library FloorBookStorage {
         mapping(bytes32 => DealEscrowV2) dealEscrows;
 
         mapping(uint256 launchId => mapping(address referrer => uint256)) refVolume;
+
+
+        mapping(bytes32 => AgencyDealV1) agencyDeals;
     }
 
 

@@ -81,7 +81,7 @@ pub(crate) fn trade_ctx(trader_ref: Option<&AccountInfo>, escrow: Option<&Accoun
             && v.try_borrow_data().is_ok_and(|e| e.len() >= TOKEN_ACCOUNT_LEN && e[TOKEN_STATE_AT] == STATE_INITIALIZED)
     });
     let tiers = [0, 1, 2].map(|i| escrow_ok && r.tiers[i] != Pubkey::default());
-    (TraderCtx { tiers, og_until: r.og_until }, escrow_ok)
+    (TraderCtx { tiers, og_until: r.og_until, wallet: r.trader }, escrow_ok)
 }
 
 
@@ -671,6 +671,8 @@ mod tests {
             let (t, ok) = trade_ctx(Some(&tr), Some(&esc), proof, &who, &quote, &qprog);
             assert_eq!(ok, pays, "{what}");
             assert_eq!(t.tiers != [false; 3], pays, "{what}");
+
+            assert_eq!(t.wallet, if pays { me } else { Pubkey::default() }, "{what}: the accepted record's wallet");
         }
         let mut forged = link_at(router, None);
         forged.owner = Pubkey::new_unique();

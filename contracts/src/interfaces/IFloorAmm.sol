@@ -542,6 +542,11 @@ interface IFloorAmm is IRegistries {
     function launchState(uint256 launchId) external view returns (LaunchView memory);
 
 
+
+
+    function launchPricesE36(uint256 launchId) external view returns (uint256 p0E36, uint256 priceE36, uint256 floorE36);
+
+
     function quoteBuy(uint256 launchId, uint256 amountIn, address to) external view returns (BuyResult memory r);
 
     function quoteSell(uint256 launchId, uint256 tokensIn, address to) external view returns (uint256 quoteOut);
@@ -954,7 +959,141 @@ interface IFloorAmm is IRegistries {
 
 
     function officeMergeStep(bytes32 officeId) external;
+
+
+
+    function officeProposeMergeInto(bytes32 officeId, bytes32 other, address newController) external;
+
+
+    function officeMergeAbsentB(bytes32 officeId, bytes32 other) external;
+
+
+    function officeMergeAbsentA(bytes32 officeId, bytes32 other) external;
     function officeOf(bytes32 officeId) external view returns (OfficeView memory);
     function officeMemberOf(bytes32 officeId, address member) external view returns (uint256 units, uint16 shareBps);
     function officeValue(bytes32 officeId) external view returns (uint256 V);
+
+
+
+
+
+
+
+
+
+
+
+
+    struct AgencyTerms {
+        uint8[] kinds;
+        uint256[] targets;
+        uint256[] amounts;
+        uint8 proofMask;
+        uint16 agencyBps;
+        bytes32 requiredHash;
+        uint8 nRequired;
+        int64 expiry;
+    }
+
+
+
+
+
+    struct AgencyDealView {
+        uint256 launchId;
+        address launcher;
+        address agency;
+        address asset;
+        bool isToken;
+        uint8 n;
+        uint8 released;
+        uint8 status;
+        uint8 end;
+        uint8 cancel;
+        uint16 feeBps;
+        uint16 agencyBps;
+        uint8 nKols;
+        uint8 nRequired;
+        uint16 requiredMask;
+        int64 expiry;
+        int64 lockedAt;
+        bytes32 ref32;
+        bytes32 requiredHash;
+        uint256[8] targets;
+        uint256[8] amounts;
+        uint8[8] kinds;
+        int64[8] armedAt;
+        uint8[8] proof;
+        int64[8] proofEnds;
+        bytes32[8] proofHash;
+        uint256 volAtLock;
+        address[10] kols;
+        uint16[10] kolBps;
+        uint8 state;
+    }
+
+
+    event AgencyDealOpened(uint256 indexed launchId, bytes32 indexed deal, address indexed launcher, address agency, bytes32 ref32, address asset, bool isToken, uint8 n, uint256[8] targets, uint256[8] amounts, uint256 total, int64 expiry);
+
+    event AgencyDealTerms(uint256 indexed launchId, bytes32 indexed deal, uint8[8] kinds, uint8 proofMask, uint16 agencyBps, uint16 feeBps, bytes32 requiredHash, uint8 nRequired);
+
+    event AgencyDealRoster(uint256 indexed launchId, bytes32 indexed deal, uint8 nKols, address[10] kols, uint16[10] kolBps, uint16 requiredMask, int64 lockedAt, uint256 volAtLock);
+
+    event AgencyDealArmed(uint256 indexed launchId, bytes32 indexed deal, uint8 step, uint256 value, int64 armedAt);
+
+
+    event AgencyDealReleased(uint256 indexed launchId, bytes32 indexed deal, uint8 step, uint8 kind, uint256 amount, uint256 fee, address[3] tiers, uint256[3] refs, uint256 feeRest, uint256 agencyTotal, uint256[10] parts, uint256 dust, uint256 value);
+
+
+    event AgencyDealPaid(uint256 indexed launchId, bytes32 indexed deal, uint8 place, address indexed payee, uint256 amount, bool owed);
+
+    event AgencyDealProof(uint256 indexed launchId, bytes32 indexed deal, uint8 step, uint8 state, address by, bytes32 proofHash, int64 ends);
+
+    event AgencyDealCancel(uint256 indexed launchId, bytes32 indexed deal, uint8 by, uint8 agreed);
+
+    event AgencyDealEnded(uint256 indexed launchId, bytes32 indexed deal, uint8 end, uint256 back);
+
+    event AgencyDealLeft(uint256 indexed launchId, bytes32 indexed deal, uint8 place, address kol, uint16[10] kolBps);
+
+
+
+
+    error AgencyRoster();
+
+    error AgencyState();
+
+    error AgencyRequired();
+
+
+    error AgencyGas();
+
+
+
+    function agencyDealOpen(uint256 launchId, address agency, bytes32 ref32, bool assetIsToken, AgencyTerms calldata t) external payable returns (bytes32 id);
+
+    function agencyDealWithdraw(bytes32 id) external;
+
+
+    function agencyDealSetRoster(bytes32 id, address[] calldata kols, uint16[] calldata kolBps, uint16 requiredMask) external;
+
+    function agencyDealArm(bytes32 id, uint8 step) external;
+
+
+    function agencyDealRelease(bytes32 id, uint8 step) external;
+
+    function agencyDealRefund(bytes32 id) external;
+
+
+    function agencyDealCancel(bytes32 id) external;
+
+    function agencyDealSubmitProof(bytes32 id, uint8 step, bytes32 proofHash) external;
+
+    function agencyDealObject(bytes32 id, uint8 step) external;
+
+
+    function agencyDealLeave(bytes32 id) external;
+
+    function agencyDealOf(bytes32 id) external view returns (AgencyDealView memory);
+
+    function agencyDealSplit(bytes32 id, uint8 step) external view returns (uint256 fee, uint256[3] memory refs, uint256 feeRest, uint256 agencyTotal, uint256[10] memory parts);
 }

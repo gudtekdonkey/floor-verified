@@ -288,6 +288,11 @@ contract FloorAmmViewsV2 is FloorAmmDealProofV3 {
         return V.launchView(launchId);
     }
 
+
+    function launchPricesE36(uint256 launchId) external view returns (uint256 p0E36, uint256 priceE36, uint256 floorE36) {
+        return V.pricesE36(launchId);
+    }
+
     function _v2(uint256 id) internal view returns (S.LaunchV2 storage L) {
         L = S.layout().launches[id];
         if (L.token == address(0)) revert IFloorAmm.UnknownLaunch();
